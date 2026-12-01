@@ -100,6 +100,30 @@ fn unshared_facets_keep_their_scales_and_their_labels() {
 }
 
 #[test]
+fn facets_share_their_x_or_their_y_alone() {
+    let (fig, [a, b]) = row(Share::X);
+    let r = resolve(&fig, &Held::default());
+    let top = |h| r.get_scale(h).map(|s: &Linear| s.get_domain()[1]);
+    assert_eq!(fig.handle(a.0), fig.handle(b.0));
+    assert_ne!(fig.handle(a.1), fig.handle(b.1));
+    assert!(top(a.1).is_some_and(|t| t < 40.0), "{:?}", top(a.1));
+    let right = r.get_plan(1, 1).expect("the right panel's y axis");
+    assert!(right.labeled, "{right:?}");
+    let (fig, [a, b]) = row(Share::Y);
+    let r = resolve(&fig, &Held::default());
+    let top = |h| r.get_scale(h).map(|s: &Linear| s.get_domain()[1]);
+    assert_ne!(fig.handle(a.0), fig.handle(b.0));
+    assert_eq!(fig.handle(a.1), fig.handle(b.1));
+    assert!(top(a.1).is_some_and(|t| t > 40.0), "{:?}", top(a.1));
+    let right = r.get_plan(1, 1).expect("the right panel's y axis");
+    assert!(!right.labeled, "{right:?}");
+    // Facets drawn by one plot keep its slot legend once, as with `Scales`.
+    let drawn = texts(&fig);
+    assert_eq!(drawn.iter().filter(|d| *d == "data").count(), 3);
+    assert_eq!(fig.check(SIZE), []);
+}
+
+#[test]
 fn facets_titles_become_panel_titles_and_their_slot_legends_are_kept_once() {
     let (fig, _) = row(Share::Scales);
     let drawn = texts(&fig);

@@ -10,7 +10,7 @@ use crate::hit;
 use crate::legend::Swatch;
 use crate::list::{self, Clip, List};
 use crate::mark::color::{Alpha, Color};
-use crate::mark::{Ctx, Mark, dodge, positive, reach, rect, within};
+use crate::mark::{Ctx, Mark, Words, dodge, positive, reach, rect, told, within};
 use crate::scale::{Kind, Paint, Position, ScaleRef};
 
 /// The share of the gap between neighboring keys a bar takes on a scale
@@ -53,6 +53,7 @@ struct Bars<K> {
     hatch: Option<Hatch>,
     dodge: bool,
     width: Option<f64>,
+    tip: Option<Words>,
 }
 
 /// A bar mark's rows.
@@ -184,6 +185,7 @@ impl<K> Bars<K> {
             hatch: None,
             dodge: false,
             width: None,
+            tip: None,
         }
     }
 
@@ -373,6 +375,15 @@ macro_rules! builders {
                 }
                 self
             }
+
+            /// Says `words(i)` of the bar of row `i`, in data order, when
+            /// the pointer is at the middle of its value end, as
+            /// [`Dots::tip`](crate::mark::Dots::tip) does.
+            #[must_use]
+            pub fn tip(mut self, words: impl Fn(usize) -> Vec<(String, String)> + 'static) -> Self {
+                self.bars.tip = Some(Box::new(words));
+                self
+            }
         }
     };
 }
@@ -403,20 +414,27 @@ impl<'a, X: Position, Y: Position<Domain = f64>> Mark<'a> for BarY<X, Y> {
 
     /// Per bar, the center of its value end (the top of a bar from a base
     /// below its value; a span's second end) when it lies in the plot
-    /// area, with its row's index.
+    /// area, with its row's index. The bars are a curve a readout reads
+    /// across each bar's width.
     fn hits(&self, ctx: &Ctx<'_>, sink: &mut hit::Sink) {
         let (Some(sx), Some(sy)) = (ctx.x(self.x), ctx.y(self.y)) else {
             return;
         };
+        sink.series(self.bars.color.label(), self.bars.color.resolve(ctx));
+        sink.values_on(self.y);
         let w = ctx.get_rect().width();
         let band = ctx.band();
         let area = ctx.get_rect().with_origin(Point::ORIGIN);
         for (i, [x0, x1], [_, y]) in self.bars.placed(ctx, (&sx, &sy), w, [band.y0, band.y1]) {
             let p = Point::new((x0 + x1) / 2.0, y);
             if within(area, p) {
-                sink.push(i, p);
+                sink.push_across(i, p, [x0, x1]);
             }
         }
+    }
+
+    fn tip(&self, index: usize) -> Vec<(String, String)> {
+        told(self.bars.tip.as_ref(), index)
     }
 
     /// A fill key the palette lacks; keys outside a band or point domain.
@@ -466,6 +484,10 @@ impl<'a, X: Position<Domain = f64>, Y: Position> Mark<'a> for BarX<X, Y> {
                 sink.push(i, p);
             }
         }
+    }
+
+    fn tip(&self, index: usize) -> Vec<(String, String)> {
+        told(self.bars.tip.as_ref(), index)
     }
 
     /// A fill key the palette lacks; keys outside a band or point domain.

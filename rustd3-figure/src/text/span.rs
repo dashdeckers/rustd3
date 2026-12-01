@@ -64,6 +64,11 @@ impl Span {
         self.text.is_empty()
     }
 
+    /// Its characters.
+    pub(crate) fn as_str(&self) -> &str {
+        &self.text
+    }
+
     /// The span as typst markup: `#"lit"`, wrapped in `strong(…)` when bold
     /// and `text(font: "…", fill: rgb(…), …)` when it has a family or a
     /// color of its own.

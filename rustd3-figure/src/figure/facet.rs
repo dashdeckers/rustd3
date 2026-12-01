@@ -45,13 +45,15 @@ impl<'a> Figure<'a> {
     /// row or column label their ticks on the outer panels only (see
     /// [`Axis::keep_label`](crate::axis::Axis::keep_label)). Its palettes
     /// and other scales stay its own, so its legends list its own entries.
-    /// With [`Share::None`] every scale stays the facet's own.
+    /// [`Share::X`] shares only the scales across its plot areas (those of
+    /// horizontal axes, x zooms and x brushes) and [`Share::Y`] only those up
+    /// them. With [`Share::None`] every scale stays the facet's own.
     ///
     /// `other`'s title becomes its first panel's title, unless that panel
     /// has one (a caller that lifts it to the grid takes it first,
     /// [`take_title`](Figure::take_title)); a title set on the panel after
     /// `facet` replaces it. Its inset legends stay in its panel; its
-    /// figure-slot legends are kept, and with `Share::Scales` a slot
+    /// figure-slot legends are kept, and unless with `Share::None` a slot
     /// legend on the facet table position of one an earlier facet brought
     /// to the same slot is kept once. What it noted for
     /// [`check`](Figure::check) carries over. Its theme, locale
@@ -102,17 +104,19 @@ impl<'a> Figure<'a> {
             shared: _,
             slotted: _,
         } = other;
-        // Only the scales its axes, zooms and brushes are on are shared: its
-        // palettes, and with them its legends, stay its own.
+        // Only the scales its axes, zooms and brushes are on are shared, along
+        // the directions `share` names: its palettes, and with them its
+        // legends, stay its own.
         let positional: Vec<usize> = panels
             .iter()
             .flat_map(Panel::positional)
-            .filter_map(|h| h.of(&from))
+            .filter(|&(_, x)| share.shares(x))
+            .filter_map(|(h, _)| h.of(&from))
             .collect();
         let mut map = Vec::with_capacity(scales.len());
         for (i, entry) in scales.into_iter().enumerate() {
             let kind = entry.scale.as_any().type_id();
-            let shares = share == Share::Scales && positional.contains(&i);
+            let shares = positional.contains(&i);
             let kept = self
                 .shared
                 .get(&i)
@@ -160,7 +164,7 @@ impl<'a> Figure<'a> {
             let [h] = stored.handles();
             let place = h.of(&from);
             let seen = (slot, place.unwrap_or(usize::MAX));
-            if share == Share::Scales && place.is_some() {
+            if share != Share::None && place.is_some() {
                 if self.slotted.contains(&seen) {
                     continue;
                 }

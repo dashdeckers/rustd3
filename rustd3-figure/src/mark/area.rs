@@ -1,6 +1,8 @@
 //! [`Area`]: the region between a line and a base; [`Ribbon`]: the region
 //! between two lines.
 
+use std::any::Any;
+
 use kurbo::{BezPath, Point, Shape};
 use rustd3_core::color::Rgb;
 use rustd3_core::series::{self, Data, Points, Series, m4};
@@ -8,10 +10,11 @@ use rustd3_core::series::{self, Data, Points, Series, m4};
 use crate::check::Issue;
 use crate::figure::Fits;
 use crate::hatch::Hatch;
+use crate::hit;
 use crate::legend::Swatch;
 use crate::list::{self, Clip, Command, List};
 use crate::mark::color::{Alpha, Color};
-use crate::mark::{Ctx, Error, Mark, admits, at, polygon, reach, runs};
+use crate::mark::{Ctx, Error, Mark, admits, at, polygon, reach, runs, within};
 use crate::scale::{Kind, Paint, Position, ScaleRef};
 use crate::thin::Thin;
 
@@ -261,6 +264,36 @@ impl<'a, X: Position, Y: Position<Domain = f64>> Mark<'a> for Area<'a, X, Y> {
         }
         let paint = (&self.color, Alpha::Times(self.opacity), self.hatch.as_ref());
         fill(list, path, paint, ctx);
+    }
+
+    /// The points of its line inside the plot area, as a line reports
+    /// them: a curve a readout reads at any x.
+    fn hits(&self, ctx: &Ctx<'_>, sink: &mut hit::Sink) {
+        let (Some(sx), Some(sy)) = (ctx.x(self.x), ctx.y(self.y)) else {
+            return;
+        };
+        sink.series(self.color.label(), self.color.resolve(ctx));
+        sink.values_on(self.y);
+        let area = ctx.get_rect().with_origin(Point::ORIGIN);
+        let mut push = |i: usize| {
+            let Some((a, b)) = self.points.get(i) else {
+                return;
+            };
+            let Some(p) = at(&sx, &a).zip(at(&sy, &b)).map(|(x, y)| Point::new(x, y)) else {
+                return;
+            };
+            if !within(area, p) {
+                return;
+            }
+            match (&a as &dyn Any).downcast_ref::<f64>() {
+                Some(&x) => sink.push_data(i, p, [x, b]),
+                None => sink.push(i, p),
+            }
+        };
+        match super::thinned(&self.points, (Thin::Auto, self.x), ctx, &sx, &sy) {
+            Some(lines) => sequence(&lines).flatten().for_each(&mut push),
+            None => (0..self.points.len()).for_each(push),
+        }
     }
 
     /// Collected data over 100,000 points; a fill key the palette lacks;

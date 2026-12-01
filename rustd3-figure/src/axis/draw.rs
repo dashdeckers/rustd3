@@ -7,6 +7,7 @@ use rustd3_core::axis::Orient;
 use rustd3_core::color::Rgb;
 use rustd3_core::jiff::Timestamp;
 use rustd3_core::scale::Ticks;
+use rustd3_core::ticks;
 use rustd3_core::time::{Interval, Time};
 
 use crate::axis::{Axis, across};
@@ -107,6 +108,17 @@ pub(crate) trait Draw<'a>: 'a {
 
     /// The title along the axis.
     fn title(&self) -> Option<&text::Text>;
+
+    /// The value at `px` along a panel `length` px long (placed as
+    /// [`positions`](Draw::positions) places ticks), written as about
+    /// `count` ticks are: by `.format`, else by the scale's tick format at
+    /// the ticks' step in the figure's locale, with no offset notation. An
+    /// instant is first rounded to the unit of the ticks' interval (the
+    /// hour for ticks every 3 hours). `None` for a scale without an inverse
+    /// (band, point) and where the value is not finite; `None` by default.
+    fn write(&self, _resolved: &Resolved, _length: f64, _count: usize, _px: f64) -> Option<String> {
+        None
+    }
 }
 
 impl<'a, S> Draw<'a> for Axis<'a, S>
@@ -264,6 +276,37 @@ where
 
     fn title(&self) -> Option<&text::Text> {
         self.label.as_ref()
+    }
+
+    fn write(&self, resolved: &Resolved, length: f64, count: usize, px: f64) -> Option<String> {
+        let ranged = self.ranged(resolved, length);
+        let v = ranged.indexed()?.invert(px);
+        if (&v as &dyn Any)
+            .downcast_ref::<f64>()
+            .is_some_and(|v| !v.is_finite())
+        {
+            return None;
+        }
+        if let Some(format) = &self.format {
+            return Some(format(&v));
+        }
+        let locale = resolved.locale();
+        if let Some(time) = ranged.as_any().downcast_ref::<Time>() {
+            let t = *(&v as &dyn Any).downcast_ref::<Timestamp>()?;
+            let unit = time.tick_interval(count).every(1)?;
+            let t = unit.round(t, time.get_zone())?;
+            return Some(time.tick_label(t, locale.get_time()));
+        }
+        // A log scale leaves some values unlabeled at the axis's count; at
+        // any count it labels them all.
+        let step = ranged.tick_set(count).get_step().clone();
+        let write = |count| {
+            let set = ticks::Set::new(vec![v.clone()], step.clone(), count);
+            ranged.labels(&set, locale).pop()
+        };
+        write(count)
+            .filter(|label| !label.is_empty())
+            .or_else(|| write(usize::MAX))
     }
 }
 

@@ -221,13 +221,16 @@ impl<'a, X: Binned, Y: Position<Domain = f64>> Mark<'a> for Histogram<X, Y> {
     }
 
     /// Per bar, the center of its top when it lies in the plot area, with
-    /// the bar's index (in the order of [`Binned::bars`]).
+    /// the bar's index (in the order of [`Binned::bars`]). The bars are a
+    /// curve a readout reads across each bar's width.
     fn hits(&self, ctx: &Ctx<'_>, sink: &mut hit::Sink) {
+        sink.series(self.color.label(), self.color.resolve(ctx));
+        sink.values_on(self.y);
         let area = ctx.get_rect().with_origin(kurbo::Point::ORIGIN);
         for (i, [x0, x1], [_, top]) in self.placed(ctx) {
             let p = kurbo::Point::new((x0 + x1) / 2.0, top);
             if within(area, p) {
-                sink.push(i, p);
+                sink.push_across(i, p, [x0, x1]);
             }
         }
     }

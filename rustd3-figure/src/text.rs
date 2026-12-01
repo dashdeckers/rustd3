@@ -122,6 +122,26 @@ impl Text {
         }
         out
     }
+
+    /// The text's characters, for where typst does not set it (a readout):
+    /// each span's as written and markup as it was given.
+    ///
+    /// ```
+    /// use rustd3_figure::text::{self, Text};
+    ///
+    /// let unit = Text::from("RMS [").push(text::typst("$m slash s^2$")).push("]");
+    /// assert_eq!(unit.plain(), "RMS [$m slash s^2$]");
+    /// ```
+    #[must_use]
+    pub fn plain(&self) -> String {
+        self.pieces
+            .iter()
+            .map(|piece| match piece {
+                Piece::Span(span) => span.as_str(),
+                Piece::Markup(markup) => markup,
+            })
+            .collect()
+    }
 }
 
 /// Raw typst markup, math included (`"$m slash s^2$"`), inserted verbatim.

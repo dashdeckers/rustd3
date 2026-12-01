@@ -1,7 +1,10 @@
 //! Hit testing: the points marks draw, found by position.
 
+use rustd3_core::jiff::Timestamp;
 use rustd3_core::scale::{self, Linear};
 use rustd3_core::scheme::{self, COLORBLIND};
+use rustd3_core::time;
+use rustd3_figure::hit::Readout;
 use rustd3_figure::kurbo::{Point, Size};
 use rustd3_figure::mark::{
     Bins,
@@ -20,7 +23,8 @@ use rustd3_figure::mark::{
     rule_y,
 };
 use rustd3_figure::scale::ScaleRef;
-use rustd3_figure::{Figure, Held, Target};
+use rustd3_figure::text::{self, Text};
+use rustd3_figure::{Figure, Held, Target, axis};
 
 use crate::figure::cache;
 use crate::trace;
@@ -170,12 +174,11 @@ fn histogram_bars_are_found_at_the_centre_of_their_top_dodged_or_binned() {
 }
 
 #[test]
-fn areas_ribbons_densities_rects_and_images_report_no_hits() {
+fn ribbons_densities_unsaid_rects_and_images_report_no_hits() {
     let (mut fig, x, y) = identity();
     let heat = fig.scale(scale::sequential([0.0, 1.0], scheme::viridis));
     let grid = Grid::new(1, 1, vec![0.5]).expect("one value");
     fig.panel(0, 0)
-        .mark(area([(100.0, 100.0), (200.0, 200.0)], x, y))
         .mark(ribbon([(100.0, 100.0, 200.0), (200.0, 150.0, 250.0)], x, y))
         .mark(density_y([100.0, 150.0, 200.0, 260.0], y, x))
         .mark(rect([([100.0, 200.0], [100.0, 200.0])], x, y))
@@ -234,4 +237,151 @@ fn a_readout_gives_each_lines_value_label_and_color_at_the_pointers_x() {
         None,
         "outside the plot area"
     );
+}
+
+/// `words` as owned pairs.
+fn said(words: &[(&str, &str)]) -> Vec<(String, String)> {
+    words
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect()
+}
+
+#[test]
+fn marks_say_their_words_and_rects_that_say_some_are_found_at_their_middle() {
+    let (mut fig, x, y) = identity();
+    let names = ["pump", "fan"];
+    fig.panel(0, 0)
+        .mark(
+            dots([(10.0, 10.0), (20.0, 10.0)], x, y)
+                .tip(move |i| vec![("machine".into(), names[i].into())]),
+        )
+        .mark(
+            line([(100.0, 100.0), (200.0, 100.0)], x, y)
+                .tip(|i| vec![("sample".into(), i.to_string())]),
+        )
+        .mark(
+            rect([([300.0, 340.0], [300.0, 320.0])], x, y)
+                .tip(|_| vec![("cell".into(), "hot".into())]),
+        )
+        .mark(rect([([400.0, 440.0], [300.0, 320.0])], x, y));
+    let index = indexed(&fig);
+    assert_eq!(index.len(), 5, "two dots, two vertices, one rect");
+    let hit = index
+        .nearest(Point::new(321.0, 310.0), 2.0)
+        .expect("the middle of the rect that says something");
+    assert_eq!((hit.mark, hit.index), (2, 0));
+    assert_eq!(
+        fig.tip(hit.panel, hit.mark, hit.index),
+        said(&[("cell", "hot")])
+    );
+    assert_eq!(fig.tip(0, 0, 1), said(&[("machine", "fan")]));
+    assert_eq!(fig.tip(0, 1, 1), said(&[("sample", "1")]));
+    assert!(fig.tip(0, 3, 0).is_empty(), "a rect that says nothing");
+    assert!(fig.tip(0, 9, 0).is_empty() && fig.tip(4, 0, 0).is_empty());
+}
+
+/// `fig` resolved at 640 × 480 for vector output, read at `(sx, sy)` of
+/// its first plot area's width and height.
+fn read_at(fig: &Figure<'_>, (sx, sy): (f64, f64)) -> Readout {
+    let mut cache = cache();
+    let size = Size::new(640.0, 480.0);
+    let r = fig.resolve(size, &mut cache, &Held::default(), Target::Vector);
+    let index = fig.hits(&r, &mut cache);
+    let area = r.get_plot_areas()[0];
+    let at = Point::new(area.x0 + sx * area.width(), area.y0 + sy * area.height());
+    fig.read(&r, &index, at).expect("inside the plot area")
+}
+
+#[test]
+fn a_readout_names_and_writes_its_x_and_every_line_area_and_bar_as_their_axes_do() {
+    let mut fig = Figure::new();
+    let x = fig.scale(scale::linear().domain([0.0, 10.0]));
+    let y = fig.scale(scale::linear().domain([0.0, 100.0]));
+    fig.panel(0, 0)
+        .mark(line([(0.0, 0.0), (10.0, 100.0)], x, y))
+        .mark(area([(0.0, 20.0), (10.0, 20.0)], x, y))
+        .mark(bar_y([(5.0, 70.0)], x, y).width(40.0))
+        .axis(axis::bottom(x).label("speed [km/h]"))
+        .axis(axis::left(y).label(Text::from("level ").push(text::typst("$m$"))));
+    let read = read_at(&fig, (0.5, 0.5));
+    assert_eq!(read.label.as_deref(), Some("speed [km/h]"));
+    assert_eq!(read.text.as_deref(), Some("5"));
+    let written: Vec<(Option<&str>, Option<&str>)> = read
+        .readings
+        .iter()
+        .map(|r| (r.label.as_deref(), r.text.as_deref()))
+        .collect();
+    let level = Some("level $m$");
+    assert_eq!(
+        written,
+        [
+            (level, Some("50")),
+            (level, Some("20")),
+            (level, Some("70"))
+        ]
+    );
+    // Past the bar's width only the line and the area read.
+    let read = read_at(&fig, (0.9, 0.5));
+    let marks: Vec<usize> = read.readings.iter().map(|r| r.mark).collect();
+    assert_eq!(marks, [0, 1]);
+}
+
+#[test]
+fn a_readout_writes_instants_bands_and_log_values_as_their_axes_do() {
+    let day: [Timestamp; 2] = [
+        "2026-01-01T00:00:00Z".parse().expect("an instant"),
+        "2026-01-02T00:00:00Z".parse().expect("an instant"),
+    ];
+    let mut fig = Figure::new();
+    let t = fig.scale(time::utc().domain(day));
+    let level = fig.scale(scale::log().domain([1.0, 1000.0]));
+    fig.panel(0, 0)
+        .mark(line([(day[0], 1.0), (day[1], 1000.0)], t, level))
+        .axis(axis::bottom(t))
+        .axis(axis::left(level));
+    // 12:28 is written as the hourly ticks are, at its hour; the line's
+    // 10^1.56 as a log tick, though the axis leaves such a tick unlabeled.
+    let read = read_at(&fig, (0.52, 0.5));
+    assert_eq!(read.text.as_deref(), Some("12:00"));
+    assert_eq!(read.label, None, "an axis without a title");
+    let reading = &read.readings[0];
+    assert_eq!(reading.data, None, "instants are not numbers");
+    assert_eq!(reading.text.as_deref(), Some("36.3078"));
+
+    let mut fig = Figure::new();
+    let keys = fig.scale(scale::band(["a", "b"]));
+    let count = fig.scale(scale::linear().domain([0.0, 10.0]));
+    fig.panel(0, 0)
+        .mark(bar_y([("a", 3.0), ("b", 7.0)], keys, count))
+        .axis(axis::bottom(keys))
+        .axis(axis::left(count).label("count"));
+    let read = read_at(&fig, (0.75, 0.5));
+    assert_eq!(read.text, None, "a band has no inverse");
+    let [bar] = &read.readings[..] else {
+        panic!("one bar spans the x: {read:?}");
+    };
+    assert_eq!(
+        (bar.label.as_deref(), bar.text.as_deref()),
+        (Some("count"), Some("7"))
+    );
+}
+
+#[test]
+fn a_readout_of_another_figures_layout_is_not_written() {
+    let mut fig = Figure::new();
+    let x = fig.scale(scale::linear().domain([0.0, 10.0]));
+    let y = fig.scale(scale::linear().domain([0.0, 10.0]));
+    fig.panel(0, 0)
+        .mark(line([(0.0, 0.0), (10.0, 10.0)], x, y))
+        .axis(axis::bottom(x).label("x"));
+    let mut cache = cache();
+    let size = Size::new(640.0, 480.0);
+    let r = fig.resolve(size, &mut cache, &Held::default(), Target::Vector);
+    let index = fig.hits(&r, &mut cache);
+    let at = r.get_plot_areas()[0].center();
+    let other = Figure::new();
+    let read = other.read(&r, &index, at).expect("the index still reads");
+    assert_eq!((read.label, read.text), (None, None));
+    assert_eq!(read.readings.len(), 1);
 }

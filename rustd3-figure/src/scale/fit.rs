@@ -38,4 +38,13 @@ pub enum Fit<Span> {
     /// still by steps of one eighth of its span (whole nanoseconds on a
     /// time handle). On an x handle it fits as `All`.
     Visible,
+    /// The middle `share` of the values, a robust fit: the domain spans d3's
+    /// quantiles `(1 − share) / 2` and `(1 + share) / 2` of every value the
+    /// scale admits, so `Middle(0.98)` leaves the lowest and the highest
+    /// hundredth out, which are drawn past the plot area's edges. Margins,
+    /// sticky values and nice ends apply as with `All`. Every value is
+    /// kept while fitting, and recordings are read point by point. A share
+    /// that is not in (0, 1], and a domain that is not numbers (time,
+    /// categorical), fit as `All`.
+    Middle(f64),
 }

@@ -243,7 +243,7 @@ impl Resolved {
     }
 
     /// The figure this was resolved from.
-    pub(super) fn figure(&self) -> &figure::Ids {
+    pub(crate) fn figure(&self) -> &figure::Ids {
         &self.figure
     }
 

@@ -153,6 +153,31 @@ The first release.
 - `Figure::get_id` reads a figure's identity (`Id`): fresh from each
   `Figure::new` and kept by every change, so a caller that keeps a figure
   tells one built again from the one it kept.
+- `Share::X` and `Share::Y` share only the scales across the facets' plot
+  areas (horizontal axes, x zooms and brushes) or only those up them, as
+  matplotlib's `sharex` and `sharey`; the other scales stay each facet's
+  own.
+- `Fit::Middle(share)` fits a handle to the middle `share` of its values,
+  d3's quantiles `(1 − share) / 2` and `(1 + share) / 2`, so a few
+  outliers drawn past the edges do not squeeze the rest:
+  `Fit::Middle(0.98)` leaves the outer hundredth out at each end. It keeps
+  every value while fitting and reads recordings point by point; on a
+  domain that is not numbers it fits as `All`.
+- Marks say what their items are: `.tip(words)` on dots, lines, bars and
+  rects gives each item's words, a name and a value per line, asked for
+  only when an item is hovered; `Mark::tip(index)` reads them (none by
+  default) and `Figure::tip(panel, mark, index)` reads them for a
+  `hit::Hit`. Rects that say something are hit-tested at their middle.
+- `Figure::read(resolved, index, at)` is `hit::Index::read` written out:
+  the readout's x named by the panel's horizontal axis and written as it
+  writes its ticks (`Readout::label`, `text`), each curve's value written
+  by the axis it is on (`Reading::text`) and a curve without a key named
+  by that axis's title. Instants are written at the unit of the ticks'
+  interval, so time scales read too. Areas read as lines do, and vertical
+  and histogram bars across their width. A mark of your own says which
+  handle its values are on with `hit::Sink::values_on` and stands for a
+  span of x with `Sink::push_across`. `Text::plain` gives a label's
+  characters without typst.
 
 ### iced (`rustd3-iced`, from git)
 
@@ -165,9 +190,15 @@ The first release.
 - `Plot::on_readout(f)` reports, whenever the pointer moves inside a plot
   area, every line of that panel at the pointer's x: its data x and y in
   the zoomed view, legend label and color (`hit::Readout`); `None` once
-  when it leaves. `on_hover` works beside it.
-- A panic of a figure's own code (a tick format, a mark of your own) while
-  the plot resolves, draws, hit-tests or zooms is caught, not propagated:
+  when it leaves. `on_hover` works beside it. The readout is written by
+  `Figure::read`: the x and every value as their axes write their ticks,
+  areas and bars among the curves.
+- `plot::Hover::tip` holds what the hovered item's mark says of it
+  (`.tip(words)`), so an app needs no table of its own to tell what a point
+  is. `Hover` is no longer `Copy`.
+- A panic of a figure's own code (a tick format, a mark of your own, an
+  item's words) while the plot resolves, draws, hit-tests, zooms or
+  reports a hover or a readout is caught, not propagated:
   the plot's place shows the panic's text in the style's text color, and
   `Plot::on_panic(f)` hears it once. The figure is not called again until
   the plot is given a figure of another id. The plot needs a renderer

@@ -3,6 +3,7 @@
 
 use std::any::{Any, TypeId};
 
+use rustd3_core::array::quantile_sorted;
 use rustd3_core::locale::Locale;
 
 use crate::figure;
@@ -96,14 +97,18 @@ struct Slot<S: Kind> {
     scale: S,
     extent: Option<[S::Domain; 2]>,
     sticky: Vec<S::Domain>,
+    /// Under `Fit::Middle`, the share fitted to and every value admitted.
+    middle: Option<(f64, Vec<f64>)>,
 }
 
 /// How a fitted entry of the table is fitted: functions instantiated for
 /// its type when it is added, so the table stays erased.
 #[derive(Clone, Copy)]
 pub(super) struct Fitter {
-    /// A slot for the entry's scale.
-    start: fn(&dyn Scale) -> Box<dyn Any>,
+    /// A slot for the entry's scale, keeping its values under `Fit::Middle`.
+    start: fn(&dyn Scale, Option<f64>) -> Box<dyn Any>,
+    /// The share of a `Fit::Middle` handle's values its domain spans.
+    middle: Option<f64>,
     /// The scale of a filled slot, fitted with a margin.
     finish: fn(Box<dyn Any>, f64) -> Box<dyn Scale>,
     /// The scale of a filled slot, rounded outward to nice values for a
@@ -131,6 +136,7 @@ impl Fitter {
     pub(super) fn of<S: Kind>() -> Fitter {
         Fitter {
             start: start::<S>,
+            middle: None,
             finish: finish::<S>,
             nice: nice::<S>,
             settle: settle::<S>,
@@ -172,9 +178,18 @@ impl Fitter {
         (self.settle)(slot, margin, memory, index)
     }
 
+    /// The same fitter, fitting the middle `share` of the values
+    /// (`Fit::Middle`).
+    pub(super) fn middle(self, share: f64) -> Fitter {
+        Fitter {
+            middle: Some(share),
+            ..self
+        }
+    }
+
     /// An empty slot for `scale`.
     pub(super) fn start(self, scale: &dyn Scale) -> Box<dyn Any> {
-        (self.start)(scale)
+        (self.start)(scale, self.middle)
     }
 
     /// The scale of `slot`, fitted with `margin`.
@@ -259,7 +274,18 @@ impl Fits {
             && slot.scale.admits(v)
         {
             S::merge(&mut slot.extent, v);
+            if let Some((_, values)) = &mut slot.middle
+                && let Some(&v) = (v as &dyn Any).downcast_ref::<f64>()
+            {
+                values.push(v);
+            }
         }
+    }
+
+    /// Whether `h` keeps every value it is given (`Fit::Middle`), so a
+    /// mark reports each one, not only its extremes.
+    pub(crate) fn wants_values<S: Kind>(&mut self, h: ScaleRef<S>) -> bool {
+        self.slot(h).is_some_and(|slot| slot.middle.is_some())
     }
 
     /// A value `h`'s margin stops at, as matplotlib's sticky edges: bars
@@ -426,17 +452,41 @@ impl Fits {
     }
 }
 
-/// An empty slot for `scale`, which is an `S`.
-fn start<S: Kind>(scale: &dyn Scale) -> Box<dyn Any> {
+/// An empty slot for `scale`, which is an `S`, keeping its values for the
+/// middle `share` when its domain is numbers.
+fn start<S: Kind>(scale: &dyn Scale, share: Option<f64>) -> Box<dyn Any> {
     let scale = scale
         .as_any()
         .downcast_ref::<S>()
         .expect("invariant: an entry's fitter is made for its scale's type");
+    let numbers = TypeId::of::<S::Domain>() == TypeId::of::<f64>();
     Box::new(Slot {
         scale: scale.clone(),
         extent: None,
         sticky: Vec::new(),
+        middle: share.filter(|_| numbers).map(|share| (share, Vec::new())),
     })
+}
+
+impl<S: Kind> Slot<S> {
+    /// The extent to fit: under `Fit::Middle`, d3's quantiles of the
+    /// values that leave `(1 − share) / 2` of them out at each end.
+    fn fitted(&self) -> Option<[S::Domain; 2]> {
+        let Some((share, values)) = &self.middle else {
+            return self.extent.clone();
+        };
+        let mut sorted = values.clone();
+        sorted.sort_by(f64::total_cmp);
+        let tail = (1.0 - share) / 2.0;
+        let at = |p: f64| {
+            let v = quantile_sorted(&sorted, p)?;
+            (&v as &dyn Any).downcast_ref::<S::Domain>().cloned()
+        };
+        match (at(tail), at(1.0 - tail)) {
+            (Some(low), Some(high)) => Some([low, high]),
+            _ => self.extent.clone(),
+        }
+    }
 }
 
 /// The scale of `slot`, a `Slot<S>` of entry `index`, fitted to its extent
@@ -512,7 +562,7 @@ fn finish<S: Kind>(slot: Box<dyn Any>, margin: f64) -> Box<dyn Scale> {
         .expect("invariant: an entry's slot is made by its fitter");
     Box::new(
         slot.scale
-            .fitted(slot.extent.as_ref(), &slot.sticky, margin),
+            .fitted(slot.fitted().as_ref(), &slot.sticky, margin),
     )
 }
 
@@ -522,5 +572,8 @@ fn nice<S: Kind>(slot: Box<dyn Any>, count: usize) -> Box<dyn Scale> {
     let slot = slot
         .downcast::<Slot<S>>()
         .expect("invariant: an entry's slot is made by its fitter");
-    Box::new(slot.scale.niced(slot.extent.as_ref(), &slot.sticky, count))
+    Box::new(
+        slot.scale
+            .niced(slot.fitted().as_ref(), &slot.sticky, count),
+    )
 }

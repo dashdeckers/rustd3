@@ -65,13 +65,33 @@ impl Ids {
 #[non_exhaustive]
 pub enum Share {
     /// A scale an axis, zoom or brush of the facet is on, at a table
-    /// position where a facet taken in before with `Share::Scales` had
-    /// such a scale of the same type, becomes that scale: one domain fitted
+    /// position where a facet taken in before shared such a scale of the
+    /// same type, becomes that scale: one domain fitted
     /// to every facet's marks, zoomed together in the iced `Plot` widget.
     /// Palettes stay each facet's own.
     Scales,
+    /// As `Scales`, for the scales across the plot areas alone: those of
+    /// the facet's horizontal axes, x zooms and x brushes. Its y scales stay
+    /// its own, as with matplotlib's `sharex`.
+    X,
+    /// As `Scales`, for the scales up the plot areas alone: those of its
+    /// vertical axes, y zooms and y brushes, as with matplotlib's `sharey`.
+    Y,
     /// Every scale stays the facet's own.
     None,
+}
+
+impl Share {
+    /// Whether a position scale across the plot areas (`x`), or else up
+    /// them, is shared.
+    pub(crate) fn shares(self, x: bool) -> bool {
+        match self {
+            Share::Scales => true,
+            Share::X => x,
+            Share::Y => !x,
+            Share::None => false,
+        }
+    }
 }
 
 /// A figure: a table of scales, panels in grid cells, a layout, a title
@@ -244,17 +264,48 @@ impl<'a> Figure<'a> {
     /// remembered in the [`Cache`](crate::cache::Cache) by handle index and
     /// scale type. Used as x, or over an x that is itself `Fit::Visible`,
     /// the handle fits all its data.
+    ///
+    /// A `Fit::Middle(share)` handle spans the middle `share` of its values,
+    /// so a few outliers do not squeeze the rest into a corner:
+    ///
+    /// ```
+    /// use rustd3_core::scale;
+    /// use rustd3_figure::mark::dots;
+    /// use rustd3_figure::scale::Fit;
+    /// use rustd3_figure::{Figure, Held, Target};
+    /// use rustd3_figure::kurbo::Size;
+    ///
+    /// // A thousand readings from 0 to 9, and one of a million.
+    /// let mut points: Vec<(f64, f64)> = (0..999).map(|i| (f64::from(i), f64::from(i % 10))).collect();
+    /// points.push((999.0, 1e6));
+    /// let mut fig = Figure::new();
+    /// let x = fig.fit(scale::linear());
+    /// let y = fig.fit_with(scale::linear(), Fit::Middle(0.98));
+    /// fig.panel(0, 0).mark(dots(points, x, y));
+    /// # #[cfg(feature = "fonts")] {
+    /// let mut cache = rustd3_figure::cache::Cache::default();
+    /// let r = fig.resolve(Size::new(640.0, 480.0), &mut cache, &Held::default(), Target::Vector);
+    /// let [_, top] = r.get_scale(y).expect("a handle of this figure").get_domain();
+    /// assert!(top < 10.0, "{top}");
+    /// # }
+    /// ```
     pub fn fit_with<S: Fittable>(&mut self, s: S, fit: Fit<S::Span>) -> ScaleRef<S> {
         let categorical =
             matches!(fit, Fit::Window(_)) && TypeId::of::<S::Span>() == TypeId::of::<()>();
         let visible = matches!(fit, Fit::Visible);
         let window = match fit {
             Fit::Window(span) if !categorical => window::span(span),
-            Fit::Window(_) | Fit::All | Fit::Visible => None,
+            Fit::Window(_) | Fit::All | Fit::Visible | Fit::Middle(_) => None,
+        };
+        let fitter = match fit {
+            Fit::Middle(share) if share > 0.0 && share <= 1.0 => {
+                fits::Fitter::of::<S>().middle(share)
+            }
+            Fit::Middle(_) | Fit::All | Fit::Window(_) | Fit::Visible => fits::Fitter::of::<S>(),
         };
         let h = self.add(Entry {
             scale: Box::new(s),
-            fitter: Some(fits::Fitter::of::<S>()),
+            fitter: Some(fitter),
             visible,
             window,
         });

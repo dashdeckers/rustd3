@@ -12,7 +12,7 @@ use crate::figure::Fits;
 use crate::legend::Swatch;
 use crate::list::{self, Command, List};
 use crate::mark::color::{Alpha, Color};
-use crate::mark::{Ctx, Mark, across, at, dashes, guard, positive, stroke, within};
+use crate::mark::{Ctx, Mark, Words, across, at, dashes, guard, positive, stroke, told, within};
 use crate::scale::{Kind, Paint, Position, ScaleRef};
 use crate::thin::{self, Thin};
 use crate::{hit, path};
@@ -30,6 +30,7 @@ pub struct Line<'a, X: Position, Y: Position> {
     curve: Curve,
     thin: Thin,
     dodge: bool,
+    tip: Option<Words>,
 }
 
 impl<'a, X: Position, Y: Position> std::fmt::Debug for Line<'a, X, Y> {
@@ -72,6 +73,7 @@ pub fn line<'a, X: Position, Y: Position>(
         curve: Curve::Linear,
         thin: Thin::Auto,
         dodge: false,
+        tip: None,
     }
 }
 
@@ -139,6 +141,17 @@ impl<X: Position, Y: Position> Line<'_, X, Y> {
     pub fn dodge(self) -> Self {
         Self {
             dodge: true,
+            ..self
+        }
+    }
+
+    /// Says `words(i)` of point `i`, in data order (a sample's index in
+    /// its recording), when the pointer is at it, as
+    /// [`Dots::tip`](crate::mark::Dots::tip) does.
+    #[must_use]
+    pub fn tip(self, words: impl Fn(usize) -> Vec<(String, String)> + 'static) -> Self {
+        Self {
+            tip: Some(Box::new(words)),
             ..self
         }
     }
@@ -219,6 +232,7 @@ impl<'a, X: Position, Y: Position> Mark<'a> for Line<'a, X, Y> {
             Some((p, data.map(|(x, y)| [*x, *y])))
         };
         sink.series(self.color.label(), self.color.resolve(ctx));
+        sink.values_on(self.y);
         let area = ctx.get_rect().with_origin(Point::ORIGIN);
         let mut push = |i: usize, placed: Option<(Point, Option<[f64; 2]>)>| match placed
             .filter(|(p, _)| within(area, *p))
@@ -239,6 +253,10 @@ impl<'a, X: Position, Y: Position> Mark<'a> for Line<'a, X, Y> {
                 }
             }
         }
+    }
+
+    fn tip(&self, index: usize) -> Vec<(String, String)> {
+        told(self.tip.as_ref(), index)
     }
 
     /// Collected data over 100,000 points; a stroke key the palette

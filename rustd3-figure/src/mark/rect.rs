@@ -9,10 +9,11 @@ use rustd3_core::color::Rgb;
 
 use crate::check::Issue;
 use crate::figure::Fits;
+use crate::hit;
 use crate::legend::Swatch;
 use crate::list::{self, Command, List};
 use crate::mark::color::{Alpha, Color};
-use crate::mark::{Ctx, Mark, at, positive};
+use crate::mark::{Ctx, Mark, Words, at, positive, told, within};
 use crate::scale::{Kind, Paint, Position, ScaleRef};
 
 /// How closely a rectangle's path follows it, in px: exact, as it has no
@@ -29,6 +30,7 @@ pub struct Rect<X: Position, Y: Position> {
     fill: Option<Color>,
     stroke: Option<Color>,
     stroke_width: Option<f64>,
+    tip: Option<Words>,
 }
 
 /// One rectangle: its two x edges and its two y edges, in data units.
@@ -86,6 +88,7 @@ where
         fill: None,
         stroke: None,
         stroke_width: None,
+        tip: None,
     }
 }
 
@@ -174,6 +177,18 @@ impl<X: Position, Y: Position> Rect<X, Y> {
             ..self
         }
     }
+
+    /// Says `words(i)` of the rectangle of row `i`, in data order, when the
+    /// pointer is at its middle, as [`Dots::tip`](crate::mark::Dots::tip)
+    /// does: a heatmap's cell says its value. Only rectangles that say
+    /// something are hit-tested, so shaded spans behind the data are not.
+    #[must_use]
+    pub fn tip(self, words: impl Fn(usize) -> Vec<(String, String)> + 'static) -> Self {
+        Self {
+            tip: Some(Box::new(words)),
+            ..self
+        }
+    }
 }
 
 impl<'a, X: Position, Y: Position> Mark<'a> for Rect<X, Y> {
@@ -210,15 +225,7 @@ impl<'a, X: Position, Y: Position> Mark<'a> for Rect<X, Y> {
         let width = self
             .stroke_width
             .unwrap_or_else(|| ctx.get_theme().get_patch_width());
-        for ([x0, x1], [y0, y1]) in &self.rows {
-            let placed = (|| {
-                let [x0, x1] = [x0, x1].map(|v| edge(&sx, v, [band.x0, band.x1]));
-                let [y0, y1] = [y0, y1].map(|v| edge(&sy, v, [band.y0, band.y1]));
-                Some(kurbo::Rect::new(x0?, y0?, x1?, y1?))
-            })();
-            let Some(r) = placed else {
-                continue;
-            };
+        for (_, r) in self.placed((&sx, &sy), band) {
             if let Some(paint) = &fill {
                 self::fill(list, ctx, r, paint);
             }
@@ -228,11 +235,49 @@ impl<'a, X: Position, Y: Position> Mark<'a> for Rect<X, Y> {
         }
     }
 
+    /// The middle of each rectangle inside the plot area, with its row's
+    /// index, when the mark says something ([`Rect::tip`]); none otherwise.
+    fn hits(&self, ctx: &Ctx<'_>, sink: &mut hit::Sink) {
+        let (Some(sx), Some(sy), Some(_)) = (ctx.x(self.x), ctx.y(self.y), &self.tip) else {
+            return;
+        };
+        let area = ctx.get_rect().with_origin(kurbo::Point::ORIGIN);
+        for (i, r) in self.placed((&sx, &sy), ctx.band()) {
+            let p = r.center();
+            if within(area, p) {
+                sink.push(i, p);
+            }
+        }
+    }
+
+    fn tip(&self, index: usize) -> Vec<(String, String)> {
+        told(self.tip.as_ref(), index)
+    }
+
     /// A fill or stroke key the palette lacks.
     fn issues(&self, ctx: &Ctx<'_>, issues: &mut Vec<Issue>) {
         for color in [&self.fill, &self.stroke].into_iter().flatten() {
             super::unknown(color, ctx, issues);
         }
+    }
+}
+
+impl<X: Position, Y: Position> Rect<X, Y> {
+    /// Each row whose edges are placed on `sx` and `sy`, with its index,
+    /// in the panel's coordinates and clamped to `band`.
+    fn placed<'s>(
+        &'s self,
+        (sx, sy): (&'s X, &'s Y),
+        band: kurbo::Rect,
+    ) -> impl Iterator<Item = (usize, kurbo::Rect)> + 's {
+        self.rows
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, ([x0, x1], [y0, y1]))| {
+                let [x0, x1] = [x0, x1].map(|v| edge(sx, v, [band.x0, band.x1]));
+                let [y0, y1] = [y0, y1].map(|v| edge(sy, v, [band.y0, band.y1]));
+                Some((i, kurbo::Rect::new(x0?, y0?, x1?, y1?)))
+            })
     }
 }
 

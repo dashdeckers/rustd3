@@ -15,7 +15,7 @@ use crate::legend::Swatch;
 use crate::list::{self, Command, List, Paints};
 use crate::mark::channel::Channel;
 use crate::mark::color::{Alpha, Color};
-use crate::mark::{Ctx, Error, Mark, across, at, positive, within};
+use crate::mark::{Ctx, Error, Mark, Words, across, at, positive, told, within};
 use crate::scale::{Kind, Paint, Position, ScaleRef};
 use crate::{hit, path, text};
 
@@ -39,6 +39,7 @@ pub struct Dots<'a, X: Position, Y: Position> {
     size_by: Option<Result<Channel<f64>, Error>>,
     symbol: Symbol,
     hollow: bool,
+    tip: Option<Words>,
 }
 
 impl<'a, X: Position, Y: Position> std::fmt::Debug for Dots<'a, X, Y> {
@@ -141,6 +142,7 @@ pub fn dots<'a, X: Position, Y: Position>(
         size_by: None,
         symbol: Symbol::Circle,
         hollow: false,
+        tip: None,
     }
 }
 
@@ -358,6 +360,35 @@ impl<X: Position, Y: Position> Dots<'_, X, Y> {
             ..self
         }
     }
+
+    /// Says `words(i)` of point `i`, in data order, when the pointer is at
+    /// it: a name and a value per line. The iced `Plot` widget reports them
+    /// with the hovered point, and
+    /// [`Figure::tip`](crate::Figure::tip) gives them for any
+    /// [`hit::Hit`]. They are asked for when a point is hovered, so a
+    /// closure over the data costs nothing until then.
+    ///
+    /// ```
+    /// use rustd3_core::scale;
+    /// use rustd3_figure::Figure;
+    /// use rustd3_figure::mark::dots;
+    ///
+    /// let names = ["pump", "fan"];
+    /// let mut fig = Figure::new();
+    /// let (x, y) = (fig.fit(scale::linear()), fig.fit(scale::linear()));
+    /// fig.panel(0, 0).mark(
+    ///     dots([(0.0, 1.0), (1.0, 3.0)], x, y)
+    ///         .tip(move |i| vec![("machine".into(), names[i].into())]),
+    /// );
+    /// assert_eq!(fig.tip(0, 0, 1), [("machine".to_owned(), "fan".to_owned())]);
+    /// ```
+    #[must_use]
+    pub fn tip(self, words: impl Fn(usize) -> Vec<(String, String)> + 'static) -> Self {
+        Self {
+            tip: Some(Box::new(words)),
+            ..self
+        }
+    }
 }
 
 impl<'a, X: Position, Y: Position> Mark<'a> for Dots<'a, X, Y> {
@@ -452,6 +483,10 @@ impl<'a, X: Position, Y: Position> Mark<'a> for Dots<'a, X, Y> {
         for dot in self.placed(ctx, ctx.get_rect().with_origin(Point::ORIGIN)) {
             sink.push(dot.index, dot.at);
         }
+    }
+
+    fn tip(&self, index: usize) -> Vec<(String, String)> {
+        told(self.tip.as_ref(), index)
     }
 
     /// A channel whose length differs from the points; collected data over

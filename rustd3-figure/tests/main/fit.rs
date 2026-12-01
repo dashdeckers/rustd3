@@ -147,6 +147,43 @@ fn visible_and_window_fit_as_all_on_a_handle_no_mark_places_across() {
 }
 
 #[test]
+fn a_middle_fit_spans_the_middle_share_of_the_values() {
+    let values: Vec<f64> = (0..=100).map(f64::from).collect();
+    // d3's 5th and 95th percentiles of 0..=100, padded by 5% of 90.
+    assert_domain(fitted(&values, false, Fit::Middle(0.9)), [0.5, 99.5]);
+    assert_domain(fitted(&values, false, Fit::Middle(1.0)), [-5.0, 105.0]);
+}
+
+#[test]
+fn a_middle_fit_of_no_share_fits_all() {
+    for share in [0.0, -1.0, 1.5, f64::NAN] {
+        assert_domain(
+            fitted(&[0.0, 3.0], false, Fit::Middle(share)),
+            [-0.15, 3.15],
+        );
+    }
+}
+
+#[test]
+fn a_middle_fit_reads_a_recording_point_by_point() {
+    let mut y: Vec<f64> = (0..1000).map(|i| f64::from(i % 10)).collect();
+    y[500] = 1e6;
+    let clock = Clock::Regular {
+        start: 0.0,
+        period: 1.0,
+    };
+    let rec = Recording::new(clock, [y]).expect("a valid recording");
+    let mut fig = Figure::new();
+    let t = fig.fit(scale::linear());
+    let v = fig.fit_with(scale::linear(), Fit::Middle(0.98));
+    fig.panel(0, 0)
+        .mark(mark::line(rec.series(0).expect("a channel"), t, v));
+    let r = resolve(&fig, &Held::default());
+    assert_domain(r.get_scale(v).unwrap().get_domain(), [-0.45, 9.45]);
+    assert_domain(r.get_scale(t).unwrap().get_domain(), [-49.95, 1048.95]);
+}
+
+#[test]
 fn one_handle_spans_the_marks_of_every_panel() {
     let mut fig = Figure::new();
     let y = fig.fit(scale::linear());

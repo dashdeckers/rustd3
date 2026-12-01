@@ -239,10 +239,11 @@ fig.panel(0, 0)
 
 `fig.fit_with(scale, fit)` chooses how a handle follows its data
 (`rustd3::figure::scale::Fit`): `All` (every value, the default),
-`Window(span)` (the newest `span` of x, for live data) or `Visible` (y
-fitted to what the x handles show). A mark keeps a value at the edge of
-its fitted domain with `Fits::stick`, as matplotlib's sticky edges do
-(bars start at 0).
+`Window(span)` (the newest `span` of x, for live data), `Visible` (y
+fitted to what the x handles show) or `Middle(share)` (the middle `share`
+of the values, so outliers do not squeeze the rest). A mark keeps a value
+at the edge of its fitted domain with `Fits::stick`, as matplotlib's
+sticky edges do (bars start at 0).
 
 `fig.check(size)` lays the figure out without drawing and returns the
 `check::Issue`s that will not read well (labels that do not fit, marks
@@ -255,7 +256,9 @@ the table; with `Share::Scales` a scale its axes, zooms or brushes are on,
 at a table position an earlier facet filled with one of its type, becomes
 that scale, fitted to every facet and zoomed together, and inner axes drop
 their tick labels; palettes, and with them each facet's legends, stay its
-own (`Share::None` keeps every scale the facet's own). Its title becomes
+own. `Share::X` shares only the scales across the plot areas and
+`Share::Y` only those up them, as matplotlib's `sharex` and `sharey`;
+`Share::None` keeps every scale the facet's own. Its title becomes
 its panel's, and `fig.handle(h)` is the figure's own handle for a facet's `h`.
 `other.take_title()` lifts a plot's title to the grid instead,
 `get_locale()` reads its locale, and `get_extent()` gives the rows and
@@ -311,6 +314,11 @@ and `.keep_label(true)` keeps the title, as matplotlib's `sharex` does.
 | `image(grid, x, y, color)` | a grid of values as a raster heatmap through a color handle |
 | `note(at, text, x, y)` | a label at a data position; `.size(px)`, `.bold(true)` and `.font(family)` set its text; `.avoid(Avoid::Step)` steps aside for the notes before it, `Avoid::Drop` leaves it out |
 | `rule_x(value, x)`, `rule_y` | a reference line across the plot area; `.label(text)` names it, `.label_at(Place::Start)` and `.label_offset(dx, dy)` move the name, `.label_size(px)` sizes it |
+
+Dots, lines, bars and rects say what their items are with
+`.tip(|i| words)`: a name and a value per line for item `i`, asked for
+only when the item is hovered (`Figure::tip(panel, mark, index)` for a
+`hit::Hit`, and the `Plot` widget's hover).
 
 Areas and bars take a `hatch::Hatch`. A density over more than 10,000
 values is estimated from linearly binned values convolved with the
@@ -537,10 +545,12 @@ keeps a figure (a `Figure<'static>`) lends it, `Plot::new(&self.fig)`
 - **Hover.** The crosshair and highlight are drawn over the images and
   render nothing; `Plot::on_hover` reports the nearest drawn point
   (`plot::Hover`) from a hit index of the last drawing list
-  (`rustd3::figure::hit`). `Plot::crosshair(false)` and
-  `highlight(false)` turn them off. `Plot::on_readout` reports every line
-  of the panel under the pointer at its x (data x and y, label, color),
-  for a readout of all curves.
+  (`rustd3::figure::hit`), with what its mark says of it (`Hover::tip`).
+  `Plot::crosshair(false)` and `highlight(false)` turn them off.
+  `Plot::on_readout` reports every line, area and bar of the panel under
+  the pointer at its x (data x and y, label, color), with the x and each
+  value written as their axes write their ticks (`Figure::read`), for a
+  readout of all curves.
 - **Live data.** Append to a `series::Recording` and rebuild the figure;
   the hashes of the drawing list's parts are the dependency tracker, so
   only the cells the new data touched render. `Fit::Window(span)` on x

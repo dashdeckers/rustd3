@@ -33,11 +33,14 @@ use std::cell::RefCell;
 pub(crate) use grid::Grid;
 use kurbo::Point;
 use rustd3_core::color::Rgb;
+use sink::Reported;
 pub use sink::Sink;
 
+use crate::axis;
 use crate::cache::Cache;
 use crate::figure::{Figure, Resolved};
 use crate::mark::Ctx;
+use crate::text::Text;
 
 /// A point a mark drew, found near a position. Plain data.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -85,18 +88,19 @@ pub struct Index {
     curves: Vec<(kurbo::Rect, Vec<Curve>)>,
 }
 
-/// A curve a mark reported ([`Sink::series`]): its mark, label, color, and
-/// points sorted by x.
+/// A curve a mark reported ([`Sink::series`]): its mark, label, color, the
+/// table position of its y handle, and its points sorted by x.
 #[derive(Debug, Clone)]
 struct Curve {
     mark: usize,
     label: Option<String>,
     color: Rgb,
-    points: Vec<(Point, Option<[f64; 2]>)>,
+    y: Option<usize>,
+    points: Vec<Reported>,
 }
 
 /// What the curves of the panel under a position show at its x
-/// ([`Index::read`]). Plain data.
+/// ([`Index::read`], written by [`Figure::read`]). Plain data.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Readout {
@@ -104,6 +108,10 @@ pub struct Readout {
     pub panel: usize,
     /// The position read at, figure px.
     pub at: Point,
+    /// The title of the panel's first horizontal axis, as plain text.
+    pub label: Option<String>,
+    /// The position's x as that axis writes its ticks.
+    pub text: Option<String>,
     /// Each curve that spans the position's x, in mark order.
     pub readings: Vec<Reading>,
 }
@@ -114,17 +122,20 @@ pub struct Readout {
 pub struct Reading {
     /// The mark's index in its panel, in insertion order.
     pub mark: usize,
-    /// Its legend label: its key, when it is a string.
+    /// Its legend label: its key, when it is a string, and else the title
+    /// of the axis its values are on.
     pub label: Option<String>,
     /// The color it is drawn in.
     pub color: Rgb,
     /// The curve at the readout's x, figure px, between the two points
-    /// it passes through on either side.
+    /// it passes through on either side (a bar: at its value end).
     pub at: Point,
     /// That place in the data, x and y, interpolated as the curve is drawn
     /// straight between them; `None` for a curve on scales whose domain
-    /// is not numbers.
+    /// is not numbers, and for bars.
     pub data: Option<[f64; 2]>,
+    /// Its value there as the axis its values are on writes its ticks.
+    pub text: Option<String>,
 }
 
 impl Figure<'_> {
@@ -133,17 +144,21 @@ impl Figure<'_> {
     ///
     /// Each mark reports its points in
     /// [`Mark::hits`](crate::mark::Mark::hits). Dots report every point
-    /// drawn. Lines report the points they pass through inside the plot
-    /// area; a thinned line reports its kept samples, read through
+    /// drawn. Lines and areas report the points they pass through inside
+    /// the plot area; a thinned one reports its kept samples, read through
     /// `cache`'s M4 memo, so a figure drawn with the same cache queries
     /// nothing again. Bars and histogram bars report the center of each
     /// bar's value end inside the plot area (the top of a vertical bar, the
-    /// right end of a horizontal one). Rules, areas, ribbons, densities and
-    /// rects report none. Lines also report their label, color and
-    /// data, which [`Index::read`] reads at any x.
+    /// right end of a horizontal one). Rects that say something
+    /// ([`Rect::tip`](crate::mark::Rect::tip)) report the middle of each
+    /// rectangle inside the plot area. Rules, ribbons, densities and other
+    /// rects report none. Lines, areas, vertical bars and histogram bars
+    /// also report their label, color, values and data, which
+    /// [`Index::read`] reads at any x.
     pub fn hits(&self, resolved: &Resolved, cache: &mut Cache) -> Index {
         let (text, frame) = cache.start();
         let frame = RefCell::new(frame);
+        let ids = self.ids();
         let mut panels = Vec::new();
         let mut curves = Vec::new();
         for (i, (panel, area)) in self
@@ -160,27 +175,135 @@ impl Figure<'_> {
                 let mut sink = Sink::new(area.origin());
                 mark.hits(&ctx.at(i, j), &mut sink);
                 let (reported, series) = sink.into_parts();
-                if let Some((label, color)) = series {
-                    let mut points: Vec<(Point, Option<[f64; 2]>)> = reported
+                if let Some(series) = series {
+                    let mut points: Vec<Reported> = reported
                         .iter()
-                        .filter(|(_, p, _)| p.is_finite())
-                        .map(|(_, p, d)| (*p, *d))
+                        .filter(|p| p.at.is_finite())
+                        .copied()
                         .collect();
-                    points.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
+                    points.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
                     lines.push(Curve {
                         mark: j,
-                        label,
-                        color,
+                        label: series.label,
+                        color: series.color,
+                        y: series.y.and_then(|h| h.of(&ids)),
                         points,
                     });
                 }
-                points.extend(reported.into_iter().map(|(k, p, _)| (j, k, p)));
+                points.extend(reported.into_iter().map(|p| (j, p.index, p.at)));
             }
             panels.push(Grid::new(*area, points));
             curves.push((*area, lines));
         }
         cache.end(frame.into_inner());
         Index { panels, curves }
+    }
+
+    /// What mark `mark` of panel `panel` says of its item `index`, as a
+    /// [`Hit`] names them: a name and a value per line, from the mark's
+    /// [`tip`](crate::mark::Mark::tip) (`.tip(words)` on dots, lines, bars
+    /// and rects). Empty when it says nothing or there is no such mark.
+    ///
+    /// ```
+    /// use rustd3_core::scale;
+    /// use rustd3_figure::Figure;
+    /// use rustd3_figure::mark::bar_y;
+    ///
+    /// let mut fig = Figure::new();
+    /// let x = fig.scale(scale::band(["a", "b"]));
+    /// let y = fig.fit(scale::linear());
+    /// let counts = [3.0, 5.0];
+    /// fig.panel(0, 0).mark(
+    ///     bar_y([("a", counts[0]), ("b", counts[1])], x, y)
+    ///         .tip(move |i| vec![("count".into(), counts[i].to_string())]),
+    /// );
+    /// assert_eq!(fig.tip(0, 0, 1), [("count".to_owned(), "5".to_owned())]);
+    /// assert!(fig.tip(0, 1, 0).is_empty());
+    /// ```
+    #[must_use]
+    pub fn tip(&self, panel: usize, mark: usize, index: usize) -> Vec<(String, String)> {
+        self.panels()
+            .get(panel)
+            .and_then(|p| p.marks().get(mark))
+            .map_or_else(Vec::new, |m| m.tip(index))
+    }
+
+    /// [`Index::read`] of `index`, built from `resolved`, at `at`, with its
+    /// names and values written. The readout's x is named by the title of
+    /// the panel's first horizontal axis and written as that axis writes
+    /// its ticks. Each curve's value is written by the panel's vertical
+    /// axis on the handle its values are on
+    /// ([`Sink::values_on`]), and a curve without a key is named by that
+    /// axis's title. Numbers are written in the tick format at the axis's
+    /// tick count, in the figure's locale and without the axis's offset;
+    /// an instant is rounded to the unit of the axis's tick interval and
+    /// written as such a tick (the hour for ticks every 3 hours); an axis
+    /// with `.format` writes with it. Values on band and point scales are
+    /// not written. A `resolved` of another figure reads without names and
+    /// values.
+    ///
+    /// ```
+    /// # #[cfg(feature = "fonts")] {
+    /// use rustd3_core::scale;
+    /// use rustd3_figure::kurbo::{Point, Size};
+    /// use rustd3_figure::mark::line;
+    /// use rustd3_figure::{Figure, Held, Target, axis};
+    ///
+    /// let mut fig = Figure::new();
+    /// let x = fig.scale(scale::linear().domain([0.0, 10.0]));
+    /// let y = fig.scale(scale::linear().domain([0.0, 100.0]));
+    /// fig.panel(0, 0)
+    ///     .mark(line([(0.0, 0.0), (10.0, 100.0)], x, y))
+    ///     .axis(axis::bottom(x).label("speed"))
+    ///     .axis(axis::left(y).label("level"));
+    /// let mut cache = rustd3_figure::cache::Cache::default();
+    /// let r = fig.resolve(Size::new(640.0, 480.0), &mut cache, &Held::default(), Target::Vector);
+    /// let index = fig.hits(&r, &mut cache);
+    /// let area = r.get_plot_areas()[0];
+    /// let at = Point::new(area.x0 + 0.25 * area.width(), area.center().y);
+    /// let read = fig.read(&r, &index, at).expect("inside the plot area");
+    /// assert_eq!((read.label.as_deref(), read.text.as_deref()), (Some("speed"), Some("2.5")));
+    /// let level = &read.readings[0];
+    /// assert_eq!((level.label.as_deref(), level.text.as_deref()), (Some("level"), Some("25")));
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn read(&self, resolved: &Resolved, index: &Index, at: Point) -> Option<Readout> {
+        let (mut readout, ys) = index.reading(at)?;
+        let ids = self.ids();
+        let (Some(panel), Some(&area)) = (
+            self.panels().get(readout.panel),
+            resolved.get_plot_areas().get(readout.panel),
+        ) else {
+            return Some(readout);
+        };
+        if *resolved.figure() != ids {
+            return Some(readout);
+        }
+        let axes = panel.axes();
+        let count = |k: usize| resolved.get_plan(readout.panel, k).map(|p| p.count);
+        let title = |t: Option<&Text>| t.map(Text::plain).filter(|t| !t.is_empty());
+        if let Some(k) = axes.iter().position(|a| axis::across(a.orient())) {
+            let a = &axes[k];
+            readout.label = title(a.title());
+            readout.text =
+                count(k).and_then(|n| a.write(resolved, area.width(), n, at.x - area.x0));
+        }
+        for (reading, y) in readout.readings.iter_mut().zip(ys) {
+            let on = axes
+                .iter()
+                .position(|a| !axis::across(a.orient()) && y.is_some() && a.scale().of(&ids) == y);
+            let Some(k) = on else {
+                continue;
+            };
+            let a = &axes[k];
+            let px = reading.at.y - area.y0;
+            reading.text = count(k).and_then(|n| a.write(resolved, area.height(), n, px));
+            if reading.label.is_none() {
+                reading.label = title(a.title());
+            }
+        }
+        Some(readout)
     }
 }
 
@@ -208,29 +331,16 @@ impl Index {
     }
 
     /// What the curves of the panel whose plot area holds `at` (figure px,
-    /// edges included) show at its x: each line's place, data, label and
-    /// color there, straight between the two points it passes through on
-    /// either side. A curve that does not span the x is left out. `None`
-    /// outside every plot area. Lines read their points inside the plot
-    /// area, as hit testing does, so a readout follows the zoomed view.
+    /// edges included) show at its x: each line's and area's place, data,
+    /// label and color there, straight between the two points it passes
+    /// through on either side, and each bar's whose width spans the x. A
+    /// curve that does not span the x is left out. `None` outside every
+    /// plot area. Curves read their points inside the plot area, as hit
+    /// testing does, so a readout follows the zoomed view. Names and values
+    /// are left to [`Figure::read`], which writes them.
     #[must_use]
     pub fn read(&self, at: Point) -> Option<Readout> {
-        if !at.is_finite() {
-            return None;
-        }
-        let inside =
-            |r: &kurbo::Rect| (r.x0..=r.x1).contains(&at.x) && (r.y0..=r.y1).contains(&at.y);
-        let panel = self.curves.iter().position(|(area, _)| inside(area))?;
-        let readings = self.curves[panel]
-            .1
-            .iter()
-            .filter_map(|curve| curve.at(at.x))
-            .collect();
-        Some(Readout {
-            panel,
-            at,
-            readings,
-        })
+        self.reading(at).map(|(readout, _)| readout)
     }
 
     /// The number of points indexed.
@@ -243,31 +353,66 @@ impl Index {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
+
+    /// [`read`](Index::read), with the table position of each reading's y
+    /// handle.
+    fn reading(&self, at: Point) -> Option<(Readout, Vec<Option<usize>>)> {
+        if !at.is_finite() {
+            return None;
+        }
+        let inside =
+            |r: &kurbo::Rect| (r.x0..=r.x1).contains(&at.x) && (r.y0..=r.y1).contains(&at.y);
+        let panel = self.curves.iter().position(|(area, _)| inside(area))?;
+        let (readings, ys) = self.curves[panel]
+            .1
+            .iter()
+            .filter_map(|curve| Some((curve.at(at.x)?, curve.y)))
+            .unzip();
+        let readout = Readout {
+            panel,
+            at,
+            label: None,
+            text: None,
+            readings,
+        };
+        Some((readout, ys))
+    }
 }
 
 impl Curve {
-    /// The curve at `x` figure px, between the last point at or left of it
-    /// and the first right of it; `None` when it does not span `x`.
+    /// The curve at `x` figure px: a bar whose width spans `x`, or else
+    /// the line between the last point at or left of it and the first right
+    /// of it; `None` when it does not span `x`.
     fn at(&self, x: f64) -> Option<Reading> {
-        let after = self.points.partition_point(|(p, _)| p.x <= x);
-        let (a, da) = *self.points.get(after.checked_sub(1)?)?;
-        let (p, data) = match self.points.get(after) {
-            Some(&(b, db)) => {
-                let t = (x - a.x) / (b.x - a.x);
-                let data = da
-                    .zip(db)
-                    .map(|(da, db)| [0, 1].map(|k| da[k] + t * (db[k] - da[k])));
-                (a.lerp(b, t), data)
-            }
-            None if a.x == x => (a, da),
-            None => return None,
-        };
-        Some(Reading {
+        let reading = |at, data| Reading {
             mark: self.mark,
             label: self.label.clone(),
             color: self.color,
-            at: p,
+            at,
             data,
-        })
+            text: None,
+        };
+        if self.points.iter().any(|p| p.across.is_some()) {
+            let bar = self
+                .points
+                .iter()
+                .find(|p| p.across.is_some_and(|[a, b]| (a..=b).contains(&x)))?;
+            return Some(reading(Point::new(x, bar.at.y), bar.data));
+        }
+        let after = self.points.partition_point(|p| p.at.x <= x);
+        let a = self.points.get(after.checked_sub(1)?)?;
+        let (p, data) = match self.points.get(after) {
+            Some(b) => {
+                let t = (x - a.at.x) / (b.at.x - a.at.x);
+                let data = a
+                    .data
+                    .zip(b.data)
+                    .map(|(da, db)| [0, 1].map(|k| da[k] + t * (db[k] - da[k])));
+                (a.at.lerp(b.at, t), data)
+            }
+            None if a.at.x == x => (a.at, a.data),
+            None => return None,
+        };
+        Some(reading(p, data))
     }
 }

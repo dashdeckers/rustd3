@@ -92,10 +92,28 @@ pub trait Mark<'a>: 'a {
     /// ([`Figure::hits`](crate::Figure::hits)); none by default.
     fn hits(&self, _ctx: &Ctx<'_>, _sink: &mut hit::Sink) {}
 
+    /// What the mark says of item `index` (an index it reports in
+    /// [`hits`](Mark::hits)) when the pointer is at it: a name and a value
+    /// per line, for a tooltip ([`Figure::tip`](crate::Figure::tip)). The
+    /// figure's marks say what [`Dots::tip`] and the like gave them; none
+    /// by default.
+    fn tip(&self, _index: usize) -> Vec<(String, String)> {
+        Vec::new()
+    }
+
     /// Reports what [`Figure::check`](crate::Figure::check) should know of
     /// the mark, under [`Ctx::get_panel`] and [`Ctx::get_mark`]; nothing by
     /// default.
     fn issues(&self, _ctx: &Ctx<'_>, _issues: &mut Vec<Issue>) {}
+}
+
+/// The words a mark says of each item: a name and a value per line for
+/// item `i` ([`Mark::tip`]).
+pub(crate) type Words = Box<dyn Fn(usize) -> Vec<(String, String)>>;
+
+/// What `words`, if any, say of item `index`.
+fn told(words: Option<&Words>, index: usize) -> Vec<(String, String)> {
+    words.map_or_else(Vec::new, |words| words(index))
 }
 
 /// What a mark sees while it draws one panel: the resolved scales over the
@@ -363,7 +381,8 @@ fn admits<S: Kind>(scale: &S, v: f64) -> bool {
 /// Reports `points` on `x` and `y`, and `x` as placed across the plot
 /// area. A recording channel is read through the x scale's index in
 /// O(log n): its first and last x, and its y extremes among the values `y`
-/// admits. Anything else is read pair by pair. When `y` is fitted to what
+/// admits. Anything else, and a recording on a handle that keeps every
+/// value (`Fit::Middle`), is read pair by pair. When `y` is fitted to what
 /// `x` shows (`Fit::Visible`), only the y values of the points `x` shows
 /// are reported.
 fn fit<'a, X: Position, Y: Position>(
@@ -377,7 +396,8 @@ fn fit<'a, X: Position, Y: Position>(
         visible(points, &window, y, fits);
         return;
     }
-    let extent = points.indexed().and_then(|channel| {
+    let every = fits.wants_values(x) || fits.wants_values(y);
+    let extent = points.indexed().filter(|_| !every).and_then(|channel| {
         let ys = fits.scale(y)?;
         fits.scale(x)?
             .indexed()?

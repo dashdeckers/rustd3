@@ -149,11 +149,22 @@ impl<'a> Panel<'a> {
         self
     }
 
-    /// The handles its axes, zooms and brush are on: its position scales.
-    pub(crate) fn positional(&self) -> Vec<ScaleRef<()>> {
-        let axes = self.axes.iter().map(|a| a.scale());
-        let zooms = self.zooms.iter().flatten().copied();
-        let brush = self.brush.iter().flat_map(brush::Placed::handles);
+    /// The handles its axes, zooms and brush are on: its position scales,
+    /// each with whether it runs across the plot area (x) or up it (y).
+    pub(crate) fn positional(&self) -> Vec<(ScaleRef<()>, bool)> {
+        let axes = self
+            .axes
+            .iter()
+            .map(|a| (a.scale(), axis::across(a.orient())));
+        let zooms = self
+            .zooms
+            .iter()
+            .zip([true, false])
+            .flat_map(|(zooms, x)| zooms.iter().map(move |&h| (h, x)));
+        let brush = self.brush.iter().flat_map(|b| {
+            let x = b.get_dim() == brush::Dim::X;
+            b.handles().into_iter().map(move |h| (h, x))
+        });
         axes.chain(zooms).chain(brush).collect()
     }
 
