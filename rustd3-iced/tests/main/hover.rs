@@ -1,6 +1,7 @@
 //! Hover through the headless harness on the backend `ICED_TEST_BACKEND`
 //! names: the hovered point's message, deduplicated, its panel mapped back
-//! to its grid cell, the pointer leaving, and moves that resolve nothing.
+//! to its grid cell, its mark's words, the pointer leaving, moves that
+//! resolve nothing, and readouts written as their axes write.
 
 use std::sync::mpsc;
 use std::time::Duration;
@@ -33,7 +34,7 @@ pub const DOTS: [(f64, f64); 3] = [(2.0, 3.0), (5.0, 8.0), (8.0, 4.0)];
 pub const DOTS_PANEL: usize = 3;
 
 /// What the test app hears.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Message {
     Hovered(Option<Hover>),
 }
@@ -132,7 +133,7 @@ fn hovering_a_dot_reports_its_index() {
         move_to(&mut harness, dot);
         let _ = harness.frame(t0 + FRAME);
         let messages = harness.messages();
-        let [Message::Hovered(Some(hover))] = messages[..] else {
+        let [Message::Hovered(Some(hover))] = &messages[..] else {
             panic!("{backend}, k = {k}: one hover, {messages:?}");
         };
         println!("hover, {backend}, k = {k}: {hover:?}");
@@ -350,4 +351,95 @@ fn a_readout_reports_the_line_at_the_pointers_x_and_none_outside() {
     harness.point_at(Point::new(-10.0, -10.0));
     let _ = harness.frame(t0 + FRAME * 2);
     assert_eq!(harness.messages(), [Reads::Read(None)]);
+}
+
+/// [`DOTS`] that say their names, over a diagonal line, on titled axes.
+fn told() -> Figure<'static> {
+    let mut fig = Figure::new();
+    let x = fig.scale(scale::linear().domain([0.0, 10.0]));
+    let y = fig.scale(scale::linear().domain([0.0, 10.0]));
+    let names = ["low", "mid", "high"];
+    fig.panel(0, 0)
+        .mark(dots(DOTS, x, y).tip(move |i| vec![("name".into(), names[i].into())]))
+        .mark(line([(0.0, 0.0), (10.0, 10.0)], x, y))
+        .axis(axis::bottom(x).label("speed"))
+        .axis(axis::left(y).label("level"));
+    fig
+}
+
+#[test]
+fn a_hover_says_the_marks_words_and_a_readout_is_written_as_its_axes_write() {
+    let k = 1.0;
+    let t0 = headless::epoch();
+    let resolved = resolve(&told(), k);
+    let plot = Plot::new(told())
+        .scale_factor(k)
+        .render(Render::Inline)
+        .on_readout(Reads::Read)
+        .on_hover(Reads::Hovered);
+    let Some(mut harness) = Harness::new(plot, SIZE, k) else {
+        return;
+    };
+    let backend = harness.backend();
+    let _ = harness.frame(t0);
+    let to = at(resolved.get_plot_areas()[0], DOTS[1]);
+    harness.point_at(to);
+    let _ = harness.events(&[Event::Mouse(mouse::Event::CursorMoved { position: to })]);
+    let _ = harness.frame(t0 + FRAME);
+    let messages = harness.messages();
+    let [Reads::Hovered(Some(hover)), Reads::Read(Some(read))] = &messages[..] else {
+        panic!("{backend}: a hover and a readout, {messages:?}");
+    };
+    assert_eq!((hover.mark, hover.index), (0, 1), "{backend}");
+    assert_eq!(hover.tip, [("name".to_owned(), "mid".to_owned())]);
+    assert_eq!(
+        (read.label.as_deref(), read.text.as_deref()),
+        (Some("speed"), Some("5"))
+    );
+    let [line] = &read.readings[..] else {
+        panic!("the line alone: {read:?}");
+    };
+    assert_eq!(
+        (line.label.as_deref(), line.text.as_deref()),
+        (Some("level"), Some("5"))
+    );
+}
+
+/// What the app of a figure whose words panic hears.
+#[derive(Debug, Clone, PartialEq)]
+enum Caught {
+    Hovered(Option<Hover>),
+    Panicked(String),
+}
+
+#[test]
+fn words_that_panic_are_caught_as_the_figures_own_code_is() {
+    let k = 1.0;
+    let t0 = headless::epoch();
+    let figure = || {
+        let mut fig = Figure::new();
+        let x = fig.scale(scale::linear().domain([0.0, 10.0]));
+        let y = fig.scale(scale::linear().domain([0.0, 10.0]));
+        fig.panel(0, 0)
+            .mark(dots(DOTS, x, y).tip(|_| panic!("no words")));
+        fig
+    };
+    let resolved = resolve(&figure(), k);
+    let plot = Plot::new(figure())
+        .scale_factor(k)
+        .render(Render::Inline)
+        .on_hover(Caught::Hovered)
+        .on_panic(Caught::Panicked);
+    let Some(mut harness) = Harness::new(plot, SIZE, k) else {
+        return;
+    };
+    let _ = harness.frame(t0);
+    let to = at(resolved.get_plot_areas()[0], DOTS[1]);
+    harness.point_at(to);
+    let _ = harness.events(&[Event::Mouse(mouse::Event::CursorMoved { position: to })]);
+    let _ = harness.frame(t0 + FRAME);
+    assert_eq!(
+        harness.messages(),
+        [Caught::Panicked("no words".to_owned())]
+    );
 }

@@ -1877,6 +1877,7 @@ impl State {
                     mark: hit.mark,
                     index: hit.index,
                     at: Point::new(at.x - bounds.x, at.y - bounds.y),
+                    tip: Vec::new(),
                 });
                 let point = hit.map(|hit| Point::new((hit.at.x * k) as f32, (hit.at.y * k) as f32));
                 Overlay::new(device, panel.map(|i| self.areas[i].rect()), point, shown)
@@ -1890,24 +1891,36 @@ impl State {
     }
 
     /// What `on_hover` hears after this frame, once per change of the
-    /// hovered point, with `Some(None)` once when the point was lost. It is
-    /// `None` while a gesture is active or the index is out of date with
-    /// the list shown.
-    pub(crate) fn reported(&mut self) -> Option<Option<Hover>> {
+    /// hovered point, with what `figure`'s mark says of it, and
+    /// `Some(None)` once when the point was lost. It is `None` while a
+    /// gesture is active or the index is out of date with the list shown.
+    pub(crate) fn reported(&mut self, figure: &Figure<'_>) -> Option<Option<Hover>> {
         if self.is_active() || self.unhit {
             return None;
         }
-        self.hits.report()
+        let hover = self.hits.report()?;
+        Some(hover.map(|hover| Hover {
+            tip: figure.tip(hover.panel, hover.mark, hover.index),
+            ..hover
+        }))
     }
 
     /// What `on_readout` hears after this frame, once per change of the
-    /// readout, with `Some(None)` once when the pointer left every plot
-    /// area; `None` while a gesture is active or the index is out of date.
-    pub(crate) fn read(&mut self) -> Option<Option<hit::Readout>> {
+    /// readout, with its names and values written by `figure`
+    /// (`Figure::read`), and `Some(None)` once when the pointer left every
+    /// plot area; `None` while a gesture is active or the index is out of
+    /// date.
+    pub(crate) fn read(&mut self, figure: &Figure<'_>) -> Option<Option<hit::Readout>> {
         if self.is_active() || self.unhit {
             return None;
         }
-        self.hits.report_reading()
+        let reading = self.hits.report_reading()?;
+        Some(reading.map(|raw| {
+            self.resolved
+                .as_ref()
+                .and_then(|resolved| figure.read(resolved, self.hits.index(), raw.at))
+                .unwrap_or(raw)
+        }))
     }
 
     /// Draws the widget laid out at `bounds`.

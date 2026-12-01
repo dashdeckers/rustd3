@@ -18,8 +18,9 @@ use rustd3_figure::{hit, kurbo};
 pub(crate) const RADIUS: f64 = 12.0;
 
 /// The drawn point nearest the pointer, within 12 logical px, in the panel
-/// whose plot area the pointer is over. Plain data, like `Pointer`.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// whose plot area the pointer is over, and what its mark says of it.
+/// Plain data, like `Pointer`.
+#[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Hover {
     /// The flat panel index (`hit::Hit::panel`), which
@@ -32,6 +33,10 @@ pub struct Hover {
     pub index: usize,
     /// The pointer position in widget coordinates.
     pub at: Point,
+    /// What the mark says of the item, a name and a value per line
+    /// (`Figure::tip`, from the mark's `.tip(words)`); empty when it says
+    /// nothing.
+    pub tip: Vec<(String, String)>,
 }
 
 /// The hit index of the last list, the hover now and the one last
@@ -75,7 +80,7 @@ impl Hits {
     /// differs from the last hit test's, so the widget redraws and the
     /// frame reports it.
     pub(crate) fn set(&mut self, now: Option<Hover>) -> bool {
-        let changed = now.map(|hover| hover.key()) != self.now.map(|hover| hover.key());
+        let changed = now.as_ref().map(Hover::key) != self.now.as_ref().map(Hover::key);
         self.now = now;
         changed
     }
@@ -84,6 +89,11 @@ impl Hits {
     /// ([`hit::Index::read`]).
     pub(crate) fn read(&self, at: kurbo::Point) -> Option<hit::Readout> {
         self.index.read(at)
+    }
+
+    /// The index of the last list.
+    pub(crate) fn index(&self) -> &hit::Index {
+        &self.index
     }
 
     /// Records the readout a hit test found.
@@ -106,10 +116,10 @@ impl Hits {
     /// the current hover when its panel, mark and index differ from the
     /// last reported, and `Some(None)` once when the point was lost.
     pub(crate) fn report(&mut self) -> Option<Option<Hover>> {
-        let key = self.now.map(|hover| hover.key());
+        let key = self.now.as_ref().map(Hover::key);
         (key != self.reported).then(|| {
             self.reported = key;
-            self.now
+            self.now.clone()
         })
     }
 }
@@ -127,6 +137,7 @@ mod tests {
             mark: 0,
             index,
             at: Point::new(x, 10.0),
+            tip: Vec::new(),
         })
     }
 

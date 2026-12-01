@@ -1,5 +1,6 @@
 //! [`Plot`], the widget: its builders and its `Widget` implementation.
 
+use std::any::Any;
 use std::panic::{self, AssertUnwindSafe};
 
 use iced_core::layout::{self, Layout};
@@ -440,7 +441,9 @@ impl<'a, Message> Plot<'a, Message> {
     /// the drawn points built with the drawing list, so hovering resolves
     /// and renders nothing. At most one message goes out per frame, and
     /// none during a gesture. The highlight ring shows the same point.
-    /// Tooltips are the app's own widgets, built from these messages.
+    /// Tooltips are the app's own widgets, built from these messages: the
+    /// hover holds what the point's mark says of it ([`Hover::tip`], from
+    /// `.tip(words)` on the mark), asked for once per hovered point.
     ///
     /// The index is built only for a widget with the highlight or
     /// `on_hover`, and not while a gesture lasts. The refresh after the
@@ -475,15 +478,17 @@ impl<'a, Message> Plot<'a, Message> {
     }
 
     /// What every curve shows at the pointer's x becomes messages, for a
-    /// readout of every line in the panel.
+    /// readout of every line, area and bar in the panel.
     ///
     /// `f(Some(readout))` goes out whenever the pointer moves inside a
     /// panel's plot area: the panel, the pointer in figure px (the
-    /// widget's logical px from its top-left corner) and, per line in the
-    /// panel that spans the pointer's x, its place, its data x and y there
-    /// in the zoomed view, its legend label and its color
-    /// ([`hit::Index::read`]). `f(None)` goes out once when the pointer
-    /// leaves every plot area or the widget. As with
+    /// widget's logical px from its top-left corner) and its x as the
+    /// panel's horizontal axis writes it, under that axis's title, and, per
+    /// curve in the panel that spans the pointer's x, its place, its data x
+    /// and y there in the zoomed view, its value as its axis writes it, its
+    /// legend label (else its axis's title) and its color
+    /// ([`Figure::read`](rustd3_figure::Figure::read)). `f(None)` goes out
+    /// once when the pointer leaves every plot area or the widget. As with
     /// [`on_hover`](Plot::on_hover), at most one message goes out per
     /// frame, none during a gesture, and nothing renders; `on_hover` keeps
     /// working beside it.
@@ -661,15 +666,20 @@ where
                     self.figure
                         .with(|figure| state.redraw(figure, factor, *now, &pipeline, listeners))
                 }));
+                let fail = |state: &mut State,
+                            shell: &mut Shell<'_, Message>,
+                            payload: &(dyn Any + Send)| {
+                    let id = self.figure.with(|figure| figure.get_id());
+                    let fault = Fault::new(id, payload);
+                    if let Some(caught) = &self.on_panic {
+                        shell.publish(caught(fault.get_message().to_owned()));
+                    }
+                    state.fail(fault);
+                };
                 let messages = match refreshed {
                     Ok((_, messages)) => messages,
                     Err(payload) => {
-                        let id = self.figure.with(|figure| figure.get_id());
-                        let fault = Fault::new(id, payload.as_ref());
-                        if let Some(caught) = &self.on_panic {
-                            shell.publish(caught(fault.get_message().to_owned()));
-                        }
-                        state.fail(fault);
+                        fail(state, shell, payload.as_ref());
                         return;
                     }
                 };
@@ -679,12 +689,25 @@ where
                 for message in messages {
                     shell.publish(message);
                 }
-                if let Some(hover) = state.reported()
+                // The words of a point and the names and values of a
+                // readout are the figure's own code too.
+                let reports = panic::catch_unwind(AssertUnwindSafe(|| {
+                    self.figure
+                        .with(|figure| (state.reported(figure), state.read(figure)))
+                }));
+                let (hover, reading) = match reports {
+                    Ok(reports) => reports,
+                    Err(payload) => {
+                        fail(state, shell, payload.as_ref());
+                        return;
+                    }
+                };
+                if let Some(hover) = hover
                     && let Some(report) = &self.on_hover
                 {
                     shell.publish(report(hover));
                 }
-                if let Some(reading) = state.read()
+                if let Some(reading) = reading
                     && let Some(read) = &self.on_readout
                 {
                     shell.publish(read(reading));

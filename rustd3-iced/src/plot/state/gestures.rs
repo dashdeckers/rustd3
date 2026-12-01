@@ -536,7 +536,7 @@ fn the_hit_index_waits_for_a_gesture_to_end_and_hover_stays_right() {
         crosshair: true,
         highlight: true,
     };
-    let index = |state: &mut State| state.reported().map(|hover| hover.map(|h| h.index));
+    let index = |state: &mut State| state.reported(&fig).map(|hover| hover.map(|h| h.index));
     let before = dot([0.0, 100.0]);
     state.moved(Some(before), bounds, shown);
     assert_eq!(index(&mut state), Some(Some(1)), "the dot at the centre");
