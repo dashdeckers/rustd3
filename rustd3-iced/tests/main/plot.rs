@@ -1,6 +1,7 @@
 //! The `Plot` widget through the headless harness on the backend
 //! `ICED_TEST_BACKEND` names, against the PNG of the same figure. The
-//! tests cover display and the overlay, `Plot::revision` and
+//! tests cover display (of a figure moved in or borrowed) and the overlay,
+//! `Plot::revision` and
 //! `Plot::caching`, and live data. For live data they check the cells an
 //! append, a moving window or `drop_front` re-renders, reading the probe's
 //! raster samples against the parts that changed.
@@ -149,6 +150,31 @@ fn translucent_background_matches_the_png() {
         .map(|(a, b)| a.abs_diff(b))
         .max();
     assert!(off <= Some(1), "{backend}: corner {corner:?}");
+}
+
+#[test]
+fn a_figure_shown_twice_from_one_borrow_draws_as_one_moved_in() {
+    let kept = figure();
+    let Some((moved, backend)) = shoot(figure(), 2.0) else {
+        return;
+    };
+    let plot = || {
+        Plot::<()>::new(&kept)
+            .scale_factor(2.0)
+            .render(Render::Inline)
+    };
+    let Some(mut harness) = Harness::new(plot(), SIZE, 2.0) else {
+        return;
+    };
+    let t0 = headless::epoch();
+    let first = harness.frame(t0);
+    // The view is rebuilt and lends the same figure again.
+    harness.rebuild(plot());
+    let second = harness.frame(t0 + Duration::from_millis(16));
+    for (frame, shot) in [("first", &first), ("second", &second)] {
+        let off = changed(&moved, shot).len();
+        assert_eq!(off, 0, "{backend}: the {frame} frame differs in {off} px");
+    }
 }
 
 /// [`figure`] in a pure red ink: axes, labels and the overlay.

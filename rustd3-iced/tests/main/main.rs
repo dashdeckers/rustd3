@@ -18,6 +18,8 @@ mod headless;
 mod hostile;
 #[cfg(all(feature = "figure", feature = "fonts"))]
 mod hover;
+#[cfg(all(feature = "figure", feature = "fonts"))]
+mod panic;
 mod path;
 #[cfg(all(feature = "figure", feature = "fonts"))]
 mod pipeline;

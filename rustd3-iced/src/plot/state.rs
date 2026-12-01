@@ -11,12 +11,13 @@ use rustd3_core::interact::{self, BrushEvent, Button, Modifiers, Pointer};
 use rustd3_figure::cache::Cache;
 use rustd3_figure::list::{self, Command, List, Outlines};
 use rustd3_figure::scale::Scale;
-use rustd3_figure::{Figure, Resolved, Target, Theme, hit, kurbo, raster, thin};
+use rustd3_figure::{Figure, Id, Resolved, Target, Theme, hit, kurbo, raster, thin};
 
 use crate::plot::area::{Area, Moved};
 use crate::plot::brush::{self, Brush};
 use crate::plot::budget::Budget;
 use crate::plot::domains::{Domains, Key};
+use crate::plot::fault::Fault;
 use crate::plot::gesture::{self, Gesture, Track};
 use crate::plot::hover::{self, Hover};
 use crate::plot::input::Input;
@@ -128,6 +129,8 @@ pub(crate) struct State {
     resets: Vec<Key>,
     /// The `Plot::revision` the slots were last planned at.
     revision: u64,
+    /// The panic a refresh caught, until a figure of another id comes.
+    fault: Option<Fault>,
 }
 
 /// What queuing a pointer asks of the shell.
@@ -197,6 +200,7 @@ impl Default for State {
             modifiers: Modifiers::NONE,
             resets: Vec::new(),
             revision: 0,
+            fault: None,
         }
     }
 }
@@ -206,6 +210,36 @@ impl State {
     /// may or may not differ.
     pub(crate) fn rebuilt(&mut self) {
         self.stale = true;
+    }
+
+    /// Records that the widget now shows figure `figure`: a fault of
+    /// another figure ends, and the next refresh starts from a fresh state.
+    pub(crate) fn given(&mut self, figure: Id) {
+        if self
+            .fault
+            .as_ref()
+            .is_some_and(|fault| !fault.is_of(figure))
+        {
+            self.fault = None;
+        }
+    }
+
+    /// Starts afresh after a refresh panicked, keeping only the window's
+    /// factor and the layout's size, and holds `fault` until
+    /// [`given`](State::given) a figure of another id. Dropping the old
+    /// state joins its pool.
+    pub(crate) fn fail(&mut self, fault: Fault) {
+        *self = State {
+            window: self.window,
+            size: self.size,
+            fault: Some(fault),
+            ..State::default()
+        };
+    }
+
+    /// The panic a refresh caught, while it holds.
+    pub(crate) fn get_fault(&self) -> Option<&Fault> {
+        self.fault.as_ref()
     }
 
     /// Records the layout's logical size. A new size marks the list for

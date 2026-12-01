@@ -150,6 +150,9 @@ The first release.
   figure's title, locale and the rows and columns its panels reach, so a
   caller that facets a plot lifts its title and locale to the grid and
   places figures of several panels side by side.
+- `Figure::get_id` reads a figure's identity (`Id`): fresh from each
+  `Figure::new` and kept by every change, so a caller that keeps a figure
+  tells one built again from the one it kept.
 
 ### iced (`rustd3-iced`, from git)
 
@@ -163,6 +166,15 @@ The first release.
   area, every line of that panel at the pointer's x: its data x and y in
   the zoomed view, legend label and color (`hit::Readout`); `None` once
   when it leaves. `on_hover` works beside it.
+- A panic of a figure's own code (a tick format, a mark of your own) while
+  the plot resolves, draws, hit-tests or zooms is caught, not propagated:
+  the plot's place shows the panic's text in the style's text color, and
+  `Plot::on_panic(f)` hears it once. The figure is not called again until
+  the plot is given a figure of another id. The plot needs a renderer
+  that draws text as well as images, as iced's does.
+- `Plot::new` takes a `&Figure<'static>` as well as a `Figure`
+  (`plot::Source`): an app that keeps a figure shows it at every redraw
+  without building it again.
 - `font` (`fonts` feature): `SANS`, `SANS_BOLD`, `MONO` and `MONO_BOLD` as
   iced fonts, and `all()`, the bundled faces for `application(…).fonts(…)`,
   so an app's own text is set in the faces of its plots.

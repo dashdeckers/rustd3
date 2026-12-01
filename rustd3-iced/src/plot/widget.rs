@@ -1,5 +1,7 @@
 //! [`Plot`], the widget: its builders and its `Widget` implementation.
 
+use std::panic::{self, AssertUnwindSafe};
+
 use iced_core::layout::{self, Layout};
 use iced_core::widget::{Meta, Tree, tree};
 use iced_core::{
@@ -13,15 +15,17 @@ use iced_core::{
     image,
     mouse,
     renderer,
+    text,
     window,
 };
+use rustd3_figure::hit;
 use rustd3_figure::scale::{Invert, Kind, ScaleRef};
-use rustd3_figure::{Figure, hit};
 
+use crate::plot::fault::Fault;
 use crate::plot::listener::Listener;
 use crate::plot::overlay::Shown;
 use crate::plot::state::{Pipeline, State};
-use crate::plot::{Caching, Hover, Probe, Render, brush, scale_factor, worker};
+use crate::plot::{Caching, Hover, Probe, Render, Source, brush, scale_factor, worker};
 
 /// The app's message for what the pointer hovers.
 type Report<'a, Message> = Box<dyn Fn(Option<Hover>) -> Message + 'a>;
@@ -29,13 +33,17 @@ type Report<'a, Message> = Box<dyn Fn(Option<Hover>) -> Message + 'a>;
 /// What turns a readout into a message.
 type Read<'a, Message> = Box<dyn Fn(Option<hit::Readout>) -> Message + 'a>;
 
+/// What turns a caught panic's text into a message.
+type Caught<'a, Message> = Box<dyn Fn(String) -> Message + 'a>;
+
 /// A figure shown as images rendered from its drawing list.
 ///
-/// The widget takes the figure by value, as `view` builds it, and keeps
-/// it for relayouts. Between frames it keeps the figure's cache (laid-out
-/// labels, thinned lines) and the rendered cells in iced's widget tree.
+/// The widget takes the figure by value, as `view` builds it, or borrows
+/// one the app keeps ([`Source`]), and keeps it for relayouts. Between
+/// frames it keeps the figure's cache (laid-out labels, thinned lines) and
+/// the rendered cells in iced's widget tree.
 pub struct Plot<'a, Message> {
-    figure: Figure<'a>,
+    figure: Source<'a>,
     width: Length,
     height: Length,
     scale_factor: Option<f32>,
@@ -51,6 +59,7 @@ pub struct Plot<'a, Message> {
     brushes: Vec<brush::Listener<'a, Message>>,
     on_hover: Option<Report<'a, Message>>,
     on_readout: Option<Read<'a, Message>>,
+    on_panic: Option<Caught<'a, Message>>,
 }
 
 impl<'a, Message> std::fmt::Debug for Plot<'a, Message> {
@@ -60,11 +69,13 @@ impl<'a, Message> std::fmt::Debug for Plot<'a, Message> {
 }
 
 impl<'a, Message> Plot<'a, Message> {
-    /// A widget that shows `figure`, which it keeps for relayouts.
+    /// A widget that shows `figure`, which it keeps for relayouts: a
+    /// `Figure` moved in, or a `&Figure<'static>` the app keeps between
+    /// frames, which then shows without being built again.
     #[must_use]
-    pub fn new(figure: Figure<'a>) -> Self {
+    pub fn new(figure: impl Into<Source<'a>>) -> Self {
         Plot {
-            figure,
+            figure: figure.into(),
             width: Length::Fill,
             height: Length::Fill,
             scale_factor: None,
@@ -80,6 +91,7 @@ impl<'a, Message> Plot<'a, Message> {
             brushes: Vec::new(),
             on_hover: None,
             on_readout: None,
+            on_panic: None,
         }
     }
 
@@ -340,7 +352,7 @@ impl<'a, Message> Plot<'a, Message> {
     where
         S: Kind + 'static,
     {
-        if !self.figure.owns(handle) {
+        if !self.figure.with(|figure| figure.owns(handle)) {
             return self;
         }
         let listener = Listener::new(handle, f);
@@ -409,7 +421,7 @@ impl<'a, Message> Plot<'a, Message> {
         over: ScaleRef<A>,
         f: impl Fn(Option<[<A as Kind>::Domain; 2]>) -> Message + 'a,
     ) -> Self {
-        if !self.figure.owns(over) {
+        if !self.figure.with(|figure| figure.owns(over)) {
             return self;
         }
         let listener = brush::Listener::new(over, f);
@@ -503,6 +515,49 @@ impl<'a, Message> Plot<'a, Message> {
         }
     }
 
+    /// A panic of the figure's own code becomes a message, with the panic's
+    /// text.
+    ///
+    /// A figure can hold its author's code, such as a tick format, which
+    /// runs whenever the widget resolves and draws it, at every zoom and
+    /// pan. A panic there is caught, not propagated: the widget shows the
+    /// panic's text in the plot's place, in the style's text color, or a
+    /// fixed sentence when the panic carried no text. `f(text)` goes out
+    /// once, in the frame that caught it. The widget then calls nothing of
+    /// that figure until it is given a figure of another id
+    /// (`Figure::get_id`), such as one built again; the same figure lent
+    /// again stays shown as its message. Without this, the widget still
+    /// catches the panic and shows it. A panic that aborts is not caught.
+    ///
+    /// ```no_run
+    /// # mod rustd3 { pub use rustd3_core::scale; pub use rustd3_figure as figure; }
+    /// use rustd3::figure::mark::dots;
+    /// use rustd3::figure::{Figure, axis};
+    /// use rustd3::scale;
+    /// use rustd3_iced::Plot;
+    ///
+    /// #[derive(Debug, Clone)]
+    /// enum Message {
+    ///     Failed(String),
+    /// }
+    ///
+    /// let mut fig = Figure::new();
+    /// let (x, y) = (fig.fit(scale::linear()), fig.fit(scale::linear()));
+    /// fig.panel(0, 0)
+    ///     .mark(dots([(0.0, 1.0), (1.0, 3.0)], x, y))
+    ///     .axis(axis::bottom(x).format(|_| unreachable!("no tick label")));
+    /// // Shows "no tick label" where the plot would be, and sends it.
+    /// let plot: Plot<'_, Message> = Plot::new(fig).on_panic(Message::Failed);
+    /// # let _ = plot;
+    /// ```
+    #[must_use]
+    pub fn on_panic(self, f: impl Fn(String) -> Message + 'a) -> Self {
+        Plot {
+            on_panic: Some(Box::new(f)),
+            ..self
+        }
+    }
+
     /// The overlay parts this widget shows.
     fn shown(&self) -> Shown {
         Shown {
@@ -516,7 +571,7 @@ impl<Message> Meta for Plot<'_, Message> {}
 
 impl<Message, Theme, Renderer> Widget<Message, Theme, Renderer> for Plot<'_, Message>
 where
-    Renderer: image::Renderer<Handle = image::Handle>,
+    Renderer: image::Renderer<Handle = image::Handle> + text::Renderer,
 {
     fn size(&self) -> Size<Length> {
         Size::new(self.width, self.height)
@@ -532,7 +587,9 @@ where
 
     fn diff(&mut self, tree: &mut Tree) {
         // iced rebuilds the view, and so the figure, on every message.
-        tree.state.downcast_mut::<State>().rebuilt();
+        let state = tree.state.downcast_mut::<State>();
+        state.rebuilt();
+        state.given(self.figure.with(|figure| figure.get_id()));
     }
 
     fn layout(&mut self, tree: &mut Tree, _renderer: &Renderer, limits: &layout::Limits) {
@@ -557,6 +614,10 @@ where
         ) = event
         {
             state.rescale(*scale_factor);
+        }
+        // A figure whose code panicked is not called again.
+        if state.get_fault().is_some() {
+            return;
         }
         let factor = scale_factor::fit(
             scale_factor::magnified(
@@ -594,7 +655,24 @@ where
                     hover: self.highlight || self.on_hover.is_some() || self.on_readout.is_some(),
                 };
                 let listeners = (self.listeners.as_slice(), self.brushes.as_slice());
-                let (_, messages) = state.redraw(&self.figure, factor, *now, &pipeline, listeners);
+                // Resolving, drawing, the hit index and gestures run the
+                // figure's own code, whose panic is shown, not propagated.
+                let refreshed = panic::catch_unwind(AssertUnwindSafe(|| {
+                    self.figure
+                        .with(|figure| state.redraw(figure, factor, *now, &pipeline, listeners))
+                }));
+                let messages = match refreshed {
+                    Ok((_, messages)) => messages,
+                    Err(payload) => {
+                        let id = self.figure.with(|figure| figure.get_id());
+                        let fault = Fault::new(id, payload.as_ref());
+                        if let Some(caught) = &self.on_panic {
+                            shell.publish(caught(fault.get_message().to_owned()));
+                        }
+                        state.fail(fault);
+                        return;
+                    }
+                };
                 // New cells may move the plot areas or the points under
                 // the pointer, and a gesture may have ended.
                 state.hover(layout.bounds(), self.shown());
@@ -644,14 +722,18 @@ where
         tree: &Tree,
         renderer: &mut Renderer,
         _theme: &Theme,
-        _style: &renderer::Style,
+        style: &renderer::Style,
         layout: Layout,
         _cursor: mouse::Cursor,
         _viewport: &Rectangle,
     ) {
-        tree.state
-            .downcast_ref::<State>()
-            .draw(renderer, layout.bounds(), self.figure.get_theme());
+        let state = tree.state.downcast_ref::<State>();
+        match state.get_fault() {
+            Some(fault) => fault.draw(renderer, layout.bounds(), style.text_color),
+            None => self.figure.with(|figure| {
+                state.draw(renderer, layout.bounds(), figure.get_theme());
+            }),
+        }
     }
 
     fn mouse_interaction(
@@ -671,7 +753,7 @@ where
 impl<'a, Message, Theme, Renderer> From<Plot<'a, Message>> for Element<'a, Message, Theme, Renderer>
 where
     Message: 'a,
-    Renderer: image::Renderer<Handle = image::Handle> + 'a,
+    Renderer: image::Renderer<Handle = image::Handle> + text::Renderer + 'a,
 {
     fn from(plot: Plot<'a, Message>) -> Self {
         // `Element::new` is private at the pinned revision

@@ -6,9 +6,10 @@
 //! a nearest-point highlight are drawn over them.
 //!
 //! The app's `view` builds the figure from the app's state and hands it to
-//! the widget by value. The widget keeps its own state in iced's widget
-//! tree between frames: the figure's cache, the rendered cells, and the
-//! domains that gestures gave to handles no listener follows. In this
+//! the widget by value, or lends it a figure the app keeps ([`Source`]).
+//! The widget keeps its own state in iced's widget tree between frames:
+//! the figure's cache, the rendered cells, and the domains that gestures
+//! gave to handles no listener follows. In this
 //! example the app owns the x domain. A wheel or a drag over the plot area
 //! sends it the new window, and its view shows that window. The widget
 //! keeps the y domain:
@@ -135,6 +136,15 @@
 //! layer, mapped to the current domains, until newer images cover it.
 //! Dropping the widget's state joins the threads.
 //!
+//! **Panics.** A figure can hold its author's code, such as a tick format,
+//! which runs whenever the widget resolves and draws the figure. A panic
+//! there is caught around the refresh, which covers resolving, drawing, the
+//! hit index and the gestures that change domains. The widget's state
+//! starts afresh, the panic's text shows in the plot's place in the style's
+//! text color, and [`Plot::on_panic`] hears it. Nothing of that figure runs
+//! again until the widget is given a figure of another id
+//! (`Figure::get_id`): one built again, not the same one lent anew.
+//!
 //! [`Plot::probe`] reports what each frame cost and what it showed, timed
 //! by a clock the app supplies. The only clock the library reads itself is
 //! the monotonic one around each render, for the cost model. That clock
@@ -259,6 +269,7 @@ mod budget;
 mod caching;
 pub mod cost;
 mod domains;
+mod fault;
 #[cfg(test)]
 mod fixture;
 mod gesture;
@@ -277,6 +288,7 @@ mod region;
 mod render;
 mod scale_factor;
 mod slot;
+mod source;
 mod state;
 mod style;
 mod tile;
@@ -291,6 +303,7 @@ pub use render::Render;
 // The module docs name the widget and its figure.
 #[cfg(doc)]
 use rustd3_figure::Figure;
+pub use source::Source;
 
 #[cfg(doc)]
 use crate::Plot;

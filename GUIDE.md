@@ -517,7 +517,9 @@ passes in, `anim::Instant` (`web_time`'s: std's on native targets, iced's
 
 `Plot::new(fig)` in `view`, rebuilt every time the app's state changes:
 the widget keeps its own state (the figure cache, rendered tiles, the
-domains of handles nobody listens to) in iced's widget tree.
+domains of handles nobody listens to) in iced's widget tree. An app that
+keeps a figure (a `Figure<'static>`) lends it, `Plot::new(&self.fig)`
+(`plot::Source`), and it shows at every redraw without being built again.
 
 - **Zoom and pan.** `panel.zoom_x(handle)` and `zoom_y` say which
   handles a panel's gestures move. A wheel over a plot area zooms them
@@ -555,6 +557,12 @@ domains of handles nobody listens to) in iced's widget tree.
   widget under a scaling transformation, such as a pan-and-zoom surface,
   passes the scale to `Plot::magnification(z)`, and the widget renders at
   the factor times `z`.
+- **Panics.** A figure's own code (a tick format, a mark of your own)
+  runs whenever the widget resolves and draws it. A panic there is
+  caught: the widget shows its text in the plot's place and
+  `Plot::on_panic` hears it once. Nothing of that figure runs again until
+  the widget is given a figure of another id (`Figure::get_id`), one built
+  again rather than the same one lent anew.
 - **Diagnostics.** `Plot::probe(probe)` reports every frame,
   `Plot::caching(Caching::Verify)` checks the tile cache, and
   `Plot::revision(n)` re-renders everything once for a change the hashes
