@@ -35,9 +35,10 @@ use crate::theme::Theme;
 /// The next figure's id.
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
-/// A figure's identity, which its handles carry.
+/// A figure's identity, which its handles carry: fresh from each
+/// [`Figure::new`], and kept by every change to the figure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct Id(u64);
+pub struct Id(u64);
 
 /// A figure's identity with those of the figures it took in
 /// ([`Figure::facet`]) and where their scales went: what finds a handle's
@@ -394,6 +395,23 @@ impl<'a> Figure<'a> {
     )]
     pub(crate) fn categorical(&self) -> &[usize] {
         &self.categorical
+    }
+
+    /// This figure's identity. A figure built again has another, so a
+    /// caller that keeps a figure tells a new one from the one it kept.
+    ///
+    /// ```
+    /// use rustd3_figure::Figure;
+    ///
+    /// let mut fig = Figure::new();
+    /// let id = fig.get_id();
+    /// fig.title("Readings");
+    /// assert_eq!(fig.get_id(), id);
+    /// assert_ne!(Figure::new().get_id(), id);
+    /// ```
+    #[must_use]
+    pub fn get_id(&self) -> Id {
+        self.id
     }
 
     /// Whether handle `h` is of this figure: a handle of another figure
