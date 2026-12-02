@@ -113,8 +113,9 @@ pub(crate) trait Draw<'a>: 'a {
     /// [`positions`](Draw::positions) places ticks), written as about
     /// `count` ticks are: by `.format`, else by the scale's tick format at
     /// the ticks' step in the figure's locale, with no offset notation. An
-    /// instant is first rounded to the unit of the ticks' interval (the
-    /// hour for ticks every 3 hours). `None` for a scale without an inverse
+    /// instant is first rounded to the coarsest unit no longer than one px
+    /// there (the minute on a day 960 px long), and written as a tick at
+    /// that unit is. `None` for a scale without an inverse
     /// (band, point) and where the value is not finite; `None` by default.
     fn write(&self, _resolved: &Resolved, _length: f64, _count: usize, _px: f64) -> Option<String> {
         None
@@ -293,8 +294,8 @@ where
         let locale = resolved.locale();
         if let Some(time) = ranged.as_any().downcast_ref::<Time>() {
             let t = *(&v as &dyn Any).downcast_ref::<Timestamp>()?;
-            let unit = time.tick_interval(count).every(1)?;
-            let t = unit.round(t, time.get_zone())?;
+            let pixel = time.invert(px + 1.0).as_nanosecond() - t.as_nanosecond();
+            let t = unit(pixel.unsigned_abs()).round(t, time.get_zone())?;
             return Some(time.tick_label(t, locale.get_time()));
         }
         // A log scale leaves some values unlabeled at the axis's count; at
@@ -348,6 +349,27 @@ where
             .expect("invariant: a scale's with_range keeps its type")
             .clone()
     }
+}
+
+/// The coarsest calendar unit no longer than `span` ns (a month of 30 days
+/// and a year of 365, as d3's durations), the nanosecond below it.
+fn unit(span: u128) -> Interval {
+    const SECOND: u128 = 1_000_000_000;
+    const DAY: u128 = 86_400 * SECOND;
+    let units = [
+        (Interval::Year(1), 365 * DAY),
+        (Interval::Month(1), 30 * DAY),
+        (Interval::Day(1), DAY),
+        (Interval::Hour(1), 3_600 * SECOND),
+        (Interval::Minute(1), 60 * SECOND),
+        (Interval::Second(1), SECOND),
+        (Interval::Millisecond(1), 1_000_000),
+        (Interval::Microsecond(1), 1_000),
+    ];
+    units
+        .into_iter()
+        .find(|&(_, length)| length <= span)
+        .map_or(Interval::Nanosecond(1), |(unit, _)| unit)
 }
 
 /// The step of `interval`: how many of its units a stepped interval's

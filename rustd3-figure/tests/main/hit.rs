@@ -4,7 +4,7 @@ use rustd3_core::jiff::Timestamp;
 use rustd3_core::scale::{self, Linear};
 use rustd3_core::scheme::{self, COLORBLIND};
 use rustd3_core::time;
-use rustd3_figure::hit::Readout;
+use rustd3_figure::hit::{Reading, Readout};
 use rustd3_figure::kurbo::{Point, Size};
 use rustd3_figure::mark::{
     Bins,
@@ -174,12 +174,11 @@ fn histogram_bars_are_found_at_the_centre_of_their_top_dodged_or_binned() {
 }
 
 #[test]
-fn ribbons_densities_unsaid_rects_and_images_report_no_hits() {
+fn densities_unsaid_rects_and_unsaid_images_report_no_hits() {
     let (mut fig, x, y) = identity();
     let heat = fig.scale(scale::sequential([0.0, 1.0], scheme::viridis));
     let grid = Grid::new(1, 1, vec![0.5]).expect("one value");
     fig.panel(0, 0)
-        .mark(ribbon([(100.0, 100.0, 200.0), (200.0, 150.0, 250.0)], x, y))
         .mark(density_y([100.0, 150.0, 200.0, 260.0], y, x))
         .mark(rect([([100.0, 200.0], [100.0, 200.0])], x, y))
         .mark(image(
@@ -340,14 +339,26 @@ fn a_readout_writes_instants_bands_and_log_values_as_their_axes_do() {
         .mark(line([(day[0], 1.0), (day[1], 1000.0)], t, level))
         .axis(axis::bottom(t))
         .axis(axis::left(level));
-    // 12:28 is written as the hourly ticks are, at its hour; the line's
-    // 10^1.56 as a log tick, though the axis leaves such a tick unlabeled.
+    // 12:28:48 is written to its minute, a pixel being some two minutes,
+    // not at the hour of the ticks around it; the line's 10^1.56 as a log
+    // tick, though the axis leaves such a tick unlabeled.
     let read = read_at(&fig, (0.52, 0.5));
-    assert_eq!(read.text.as_deref(), Some("12:00"));
+    assert_eq!(read.text.as_deref(), Some("12:29"));
     assert_eq!(read.label, None, "an axis without a title");
     let reading = &read.readings[0];
     assert_eq!(reading.data, None, "instants are not numbers");
     assert_eq!(reading.text.as_deref(), Some("36.3078"));
+
+    // Ten minutes over the plot area: a pixel is about a second.
+    let minutes: [Timestamp; 2] = [day[0], "2026-01-01T00:10:00Z".parse().expect("an instant")];
+    let mut fig = Figure::new();
+    let t = fig.scale(time::utc().domain(minutes));
+    let v = fig.scale(scale::linear().domain([0.0, 3.0]));
+    fig.panel(0, 0)
+        .mark(line([(minutes[0], 1.0), (minutes[1], 2.0)], t, v))
+        .axis(axis::bottom(t));
+    let read = read_at(&fig, (0.52, 0.5));
+    assert_eq!(read.text.as_deref(), Some("00:05:12"));
 
     let mut fig = Figure::new();
     let keys = fig.scale(scale::band(["a", "b"]));
@@ -365,6 +376,99 @@ fn a_readout_writes_instants_bands_and_log_values_as_their_axes_do() {
         (bar.label.as_deref(), bar.text.as_deref()),
         (Some("count"), Some("7"))
     );
+}
+
+/// `fig` resolved at 640 × 480 for vector output, read at `at`.
+fn read_px(fig: &Figure<'_>, at: Point) -> Readout {
+    let mut cache = cache();
+    let size = Size::new(640.0, 480.0);
+    let r = fig.resolve(size, &mut cache, &Held::default(), Target::Vector);
+    let index = fig.hits(&r, &mut cache);
+    fig.read(&r, &index, at).expect("inside the plot area")
+}
+
+#[test]
+fn a_readout_reads_horizontal_bars_ribbon_edges_areas_and_cells_with_their_words() {
+    let (mut fig, x, y) = identity();
+    let heat = fig.scale(scale::sequential([0.0, 1.0], scheme::viridis));
+    let values = [0.1, 0.2, 0.3, 0.4];
+    // Two by two cells over x 400 to 600, row 0 from y 300 to 200.
+    let cells = Grid::new(2, 2, values.to_vec())
+        .expect("four values")
+        .extent([400.0, 600.0], [300.0, 100.0]);
+    let words = |name: &'static str| move |i: usize| vec![(name.to_owned(), i.to_string())];
+    fig.panel(0, 0)
+        .mark(bar_x([(300.0, 50.0), (200.0, 80.0)], x, y).tip(words("bar")))
+        .mark(ribbon([(100.0, 100.0, 200.0), (200.0, 150.0, 250.0)], x, y).tip(words("row")))
+        .mark(area([(100.0, 400.0), (300.0, 400.0)], x, y).tip(words("point")))
+        .mark(image(cells, x, y, heat).tip(move |i| vec![("value".into(), values[i].to_string())]));
+    let read = |x: f64, y: f64| read_px(&fig, Point::new(x, y)).readings;
+    let items = |got: &[Reading]| -> Vec<(usize, usize)> {
+        got.iter().map(|r| (r.mark, r.index)).collect()
+    };
+    let near = |r: &Reading, x: f64, y: f64| (r.at - Point::new(x, y)).hypot() < 1e-9;
+    // The first horizontal bar spans y 38 to 62 (0.8 of the keys' gap), and
+    // the area's second point is the nearer.
+    let got = read(250.0, 55.0);
+    assert_eq!(items(&got), [(0, 0), (2, 1)]);
+    assert!(near(&got[0], 300.0, 55.0), "{got:?}");
+    assert_eq!(got[0].tip, said(&[("bar", "0")]));
+    assert_eq!(got[1].tip, said(&[("point", "1")]));
+    // Both edges of the ribbon, lower first, halfway between its rows.
+    let got = read(150.0, 300.0);
+    assert_eq!(items(&got), [(1, 0), (1, 0), (2, 0)]);
+    assert!(near(&got[0], 150.0, 125.0) && near(&got[1], 150.0, 225.0));
+    assert_eq!(got[1].tip, said(&[("row", "0")]));
+    // The cell holding the position: row 1, column 1.
+    let got = read(550.0, 150.0);
+    assert_eq!(items(&got), [(3, 3)]);
+    assert!(near(&got[0], 550.0, 150.0), "{got:?}");
+    assert_eq!(got[0].tip, said(&[("value", "0.4")]));
+    // Cells and ribbon edges are hit as well.
+    let index = indexed(&fig);
+    let hit = index
+        .nearest(Point::new(452.0, 248.0), 4.0)
+        .expect("a cell's middle");
+    assert_eq!((hit.mark, hit.index), (3, 0));
+    let hit = index
+        .nearest(Point::new(201.0, 249.0), 2.0)
+        .expect("an upper edge");
+    assert_eq!((hit.mark, hit.index), (1, 1));
+}
+
+#[test]
+fn a_readout_writes_a_horizontal_bars_value_by_its_horizontal_axis() {
+    let mut fig = Figure::new();
+    let load = fig.scale(scale::linear().domain([0.0, 10.0]));
+    let keys = fig.scale(scale::band(["a", "b"]));
+    fig.panel(0, 0)
+        .mark(bar_x([(4.0, "a"), (7.0, "b")], load, keys))
+        .axis(axis::bottom(load).label("load"))
+        .axis(axis::left(keys));
+    // Band "a" is the lower half.
+    let read = read_at(&fig, (0.2, 0.75));
+    let [bar] = &read.readings[..] else {
+        panic!("one bar spans the y: {read:?}");
+    };
+    assert_eq!(
+        (bar.label.as_deref(), bar.text.as_deref()),
+        (Some("load"), Some("4"))
+    );
+}
+
+#[test]
+fn a_histogram_says_each_bar_from_its_ends_and_count() {
+    let mut fig = Figure::new();
+    let x = fig.scale(scale::linear().domain([0.0, 4.0]));
+    let count = fig.scale(scale::linear().domain([0.0, 4.0]));
+    fig.panel(0, 0).mark(
+        histogram([0.5, 1.5, 1.5], x, count)
+            .bins(Bins::Count(2))
+            .tip(|[a, b], n| vec![(format!("{a}..{b}"), n.to_string())]),
+    );
+    let read = read_at(&fig, (0.3, 0.5));
+    assert_eq!(read.readings[0].tip, said(&[("1..1.5", "2")]));
+    assert_eq!(fig.tip(0, 0, 0), said(&[("0.5..1", "1")]));
 }
 
 #[test]

@@ -14,7 +14,7 @@ use crate::hit;
 use crate::legend::Swatch;
 use crate::list::{self, Clip, Command, List};
 use crate::mark::color::{Alpha, Color};
-use crate::mark::{Ctx, Error, Mark, admits, at, polygon, reach, runs, within};
+use crate::mark::{Ctx, Error, Mark, Words, admits, at, polygon, reach, runs, told, within};
 use crate::scale::{Kind, Paint, Position, ScaleRef};
 use crate::thin::Thin;
 
@@ -30,6 +30,7 @@ pub struct Area<'a, X: Position, Y: Position<Domain = f64>> {
     color: Color,
     opacity: f64,
     hatch: Option<Hatch>,
+    tip: Option<Words>,
 }
 
 impl<'a, X: Position, Y: Position<Domain = f64>> std::fmt::Debug for Area<'a, X, Y> {
@@ -51,6 +52,7 @@ pub struct Ribbon<'a, X: Position, Y: Position<Domain = f64>> {
     hatch: Option<Hatch>,
     thin: Thin,
     error: Option<Error>,
+    tip: Option<Words>,
 }
 
 impl<'a, X: Position, Y: Position<Domain = f64>> std::fmt::Debug for Ribbon<'a, X, Y> {
@@ -89,6 +91,7 @@ where
         color: Color::Theme,
         opacity: 1.0,
         hatch: None,
+        tip: None,
     }
 }
 
@@ -221,6 +224,17 @@ impl<X: Position, Y: Position<Domain = f64>> Area<'_, X, Y> {
             ..self
         }
     }
+
+    /// Says `words(i)` of point `i` of its line, in data order, when the
+    /// pointer is at it or a readout reads near it, as
+    /// [`Dots::tip`](crate::mark::Dots::tip) does.
+    #[must_use]
+    pub fn tip(self, words: impl Fn(usize) -> Vec<(String, String)> + 'static) -> Self {
+        Self {
+            tip: Some(Box::new(words)),
+            ..self
+        }
+    }
 }
 
 impl<'a, X: Position, Y: Position<Domain = f64>> Mark<'a> for Area<'a, X, Y> {
@@ -275,25 +289,15 @@ impl<'a, X: Position, Y: Position<Domain = f64>> Mark<'a> for Area<'a, X, Y> {
         sink.series(self.color.label(), self.color.resolve(ctx));
         sink.values_on(self.y);
         let area = ctx.get_rect().with_origin(Point::ORIGIN);
-        let mut push = |i: usize| {
-            let Some((a, b)) = self.points.get(i) else {
-                return;
-            };
-            let Some(p) = at(&sx, &a).zip(at(&sy, &b)).map(|(x, y)| Point::new(x, y)) else {
-                return;
-            };
-            if !within(area, p) {
-                return;
-            }
-            match (&a as &dyn Any).downcast_ref::<f64>() {
-                Some(&x) => sink.push_data(i, p, [x, b]),
-                None => sink.push(i, p),
-            }
-        };
+        let mut push = |i| report(sink, &self.points, i, (&sx, &sy), area);
         match super::thinned(&self.points, (Thin::Auto, self.x), ctx, &sx, &sy) {
             Some(lines) => sequence(&lines).flatten().for_each(&mut push),
             None => (0..self.points.len()).for_each(push),
         }
+    }
+
+    fn tip(&self, index: usize) -> Vec<(String, String)> {
+        told(self.tip.as_ref(), index)
     }
 
     /// Collected data over 100,000 points; a fill key the palette lacks;
@@ -324,6 +328,7 @@ impl<'a, X: Position, Y: Position<Domain = f64>> Ribbon<'a, X, Y> {
             hatch: None,
             thin: Thin::Auto,
             error,
+            tip: None,
         }
     }
 
@@ -378,6 +383,17 @@ impl<'a, X: Position, Y: Position<Domain = f64>> Ribbon<'a, X, Y> {
     #[must_use]
     pub fn thin(self, t: Thin) -> Self {
         Self { thin: t, ..self }
+    }
+
+    /// Says `words(i)` of row `i`, in data order, when the pointer is at
+    /// either of its edges or a readout reads near it, as
+    /// [`Dots::tip`](crate::mark::Dots::tip) does.
+    #[must_use]
+    pub fn tip(self, words: impl Fn(usize) -> Vec<(String, String)> + 'static) -> Self {
+        Self {
+            tip: Some(Box::new(words)),
+            ..self
+        }
     }
 
     /// How the fill's opacity follows its color's: a band's, or the factor
@@ -459,6 +475,35 @@ impl<'a, X: Position, Y: Position<Domain = f64>> Mark<'a> for Ribbon<'a, X, Y> {
         fill(list, path, paint, ctx);
     }
 
+    /// The points of its lower edge, then of its upper one, inside the plot
+    /// area (M4's joint samples of thinned channels), each edge a curve a
+    /// readout reads at any x; nothing for a ribbon that cannot be drawn.
+    fn hits(&self, ctx: &Ctx<'_>, sink: &mut hit::Sink) {
+        let (Some(sx), Some(sy)) = (ctx.x(self.x), ctx.y(self.y)) else {
+            return;
+        };
+        if self.error.is_some() {
+            return;
+        }
+        let rows: Vec<usize> = match self.thinned(ctx, &sx, &sy) {
+            Some(lines) => sequence(&lines).flatten().collect(),
+            None => (0..self.lower.len().min(self.upper.len())).collect(),
+        };
+        let (label, color) = (self.color.label(), self.color.resolve(ctx));
+        sink.values_on(self.y);
+        let area = ctx.get_rect().with_origin(Point::ORIGIN);
+        for edge in [&self.lower, &self.upper] {
+            sink.series(label.clone(), color);
+            for &i in &rows {
+                report(sink, edge, i, (&sx, &sy), area);
+            }
+        }
+    }
+
+    fn tip(&self, index: usize) -> Vec<(String, String)> {
+        told(self.tip.as_ref(), index)
+    }
+
     /// A ribbon over two recordings; collected rows over 100,000; a fill
     /// key the palette lacks; keys outside a band or point domain.
     fn issues(&self, ctx: &Ctx<'_>, issues: &mut Vec<Issue>) {
@@ -492,6 +537,30 @@ fn reaches_zero<X: Position, Y: Position<Domain = f64>>(
             .y
             .is_some_and(|[low, high]| low == 0.0 || high == 0.0),
         None => points.iter().any(|(_, v)| v == 0.0 && valid(v)),
+    }
+}
+
+/// Reports point `i` of `points`, placed on `sx` and `sy`, when it lies in
+/// `area`, with its data when its x is a number.
+fn report<X: Position, Y: Position<Domain = f64>>(
+    sink: &mut hit::Sink,
+    points: &Points<'_, <X as Kind>::Domain, f64>,
+    i: usize,
+    (sx, sy): (&X, &Y),
+    area: kurbo::Rect,
+) {
+    let Some((a, b)) = points.get(i) else {
+        return;
+    };
+    let Some(p) = at(sx, &a).zip(at(sy, &b)).map(|(x, y)| Point::new(x, y)) else {
+        return;
+    };
+    if !within(area, p) {
+        return;
+    }
+    match (&a as &dyn Any).downcast_ref::<f64>() {
+        Some(&x) => sink.push_data(i, p, [x, b]),
+        None => sink.push(i, p),
     }
 }
 

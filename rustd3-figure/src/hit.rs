@@ -39,7 +39,7 @@ pub use sink::Sink;
 use crate::axis;
 use crate::cache::Cache;
 use crate::figure::{Figure, Resolved};
-use crate::mark::Ctx;
+use crate::mark::{self, Ctx};
 use crate::text::Text;
 
 /// A point a mark drew, found near a position. Plain data.
@@ -128,14 +128,21 @@ pub struct Reading {
     /// The color it is drawn in.
     pub color: Rgb,
     /// The curve at the readout's x, figure px, between the two points
-    /// it passes through on either side (a bar: at its value end).
+    /// it passes through on either side (a bar: at its value end, a cell:
+    /// at the position read).
     pub at: Point,
     /// That place in the data, x and y, interpolated as the curve is drawn
     /// straight between them; `None` for a curve on scales whose domain
-    /// is not numbers, and for bars.
+    /// is not numbers, and for bars and cells.
     pub data: Option<[f64; 2]>,
     /// Its value there as the axis its values are on writes its ticks.
     pub text: Option<String>,
+    /// The item read: the bar or cell there, or the nearer of the two
+    /// points of a curve.
+    pub index: usize,
+    /// What its mark says of that item ([`Figure::tip`]); empty when it
+    /// says nothing, and from [`Index::read`], which has no marks.
+    pub tip: Vec<(String, String)>,
 }
 
 impl Figure<'_> {
@@ -149,12 +156,16 @@ impl Figure<'_> {
     /// `cache`'s M4 memo, so a figure drawn with the same cache queries
     /// nothing again. Bars and histogram bars report the center of each
     /// bar's value end inside the plot area (the top of a vertical bar, the
-    /// right end of a horizontal one). Rects that say something
-    /// ([`Rect::tip`](crate::mark::Rect::tip)) report the middle of each
-    /// rectangle inside the plot area. Rules, ribbons, densities and other
-    /// rects report none. Lines, areas, vertical bars and histogram bars
-    /// also report their label, color, values and data, which
-    /// [`Index::read`] reads at any x.
+    /// right end of a horizontal one). Ribbons report the points of both
+    /// edges, as two lines. Rects and images that say something
+    /// ([`Rect::tip`](crate::mark::Rect::tip),
+    /// [`Image::tip`](crate::mark::Image::tip)) report the middle of each
+    /// rectangle or cell inside the plot area. Rules, densities and other
+    /// rects and images report none. Lines, areas, ribbon edges, bars,
+    /// histogram bars and the cells of images that say something also
+    /// report their label, color, values and data, which [`Index::read`]
+    /// reads at any position: a horizontal bar across its height, a cell
+    /// within it.
     pub fn hits(&self, resolved: &Resolved, cache: &mut Cache) -> Index {
         let (text, frame) = cache.start();
         let frame = RefCell::new(frame);
@@ -175,8 +186,8 @@ impl Figure<'_> {
                 let mut sink = Sink::new(area.origin());
                 mark.hits(&ctx.at(i, j), &mut sink);
                 let (reported, series) = sink.into_parts();
-                if let Some(series) = series {
-                    let mut points: Vec<Reported> = reported
+                for (series, range) in series {
+                    let mut points: Vec<Reported> = reported[range]
                         .iter()
                         .filter(|p| p.at.is_finite())
                         .copied()
@@ -231,16 +242,19 @@ impl Figure<'_> {
     /// [`Index::read`] of `index`, built from `resolved`, at `at`, with its
     /// names and values written. The readout's x is named by the title of
     /// the panel's first horizontal axis and written as that axis writes
-    /// its ticks. Each curve's value is written by the panel's vertical
-    /// axis on the handle its values are on
-    /// ([`Sink::values_on`]), and a curve without a key is named by that
-    /// axis's title. Numbers are written in the tick format at the axis's
-    /// tick count, in the figure's locale and without the axis's offset;
-    /// an instant is rounded to the unit of the axis's tick interval and
-    /// written as such a tick (the hour for ticks every 3 hours); an axis
-    /// with `.format` writes with it. Values on band and point scales are
-    /// not written. A `resolved` of another figure reads without names and
-    /// values.
+    /// its ticks. Each curve's value is written by the panel's axis on the
+    /// handle its values are on ([`Sink::values_on`]; a horizontal bar's
+    /// is a horizontal axis), and a curve without a key is named by that
+    /// axis's title. Each reading holds what its mark says of the item read
+    /// ([`Figure::tip`]): a bar's, a cell's, a curve's nearer point's.
+    /// Numbers are written in the tick format at the axis's tick count, in
+    /// the figure's locale and without the axis's offset; an instant is
+    /// rounded to the coarsest unit no longer than one pixel of the axis
+    /// and written as a tick at that unit would be (12:28 between ticks
+    /// every 3 hours), so a reading between ticks shows its own time. An
+    /// axis with `.format` writes with it. Values on band and point scales
+    /// are not written. A `resolved` of another figure reads without names,
+    /// values and words.
     ///
     /// ```
     /// # #[cfg(feature = "fonts")] {
@@ -290,15 +304,21 @@ impl Figure<'_> {
                 count(k).and_then(|n| a.write(resolved, area.width(), n, at.x - area.x0));
         }
         for (reading, y) in readout.readings.iter_mut().zip(ys) {
+            reading.tip = self.tip(readout.panel, reading.mark, reading.index);
             let on = axes
                 .iter()
-                .position(|a| !axis::across(a.orient()) && y.is_some() && a.scale().of(&ids) == y);
+                .position(|a| y.is_some() && a.scale().of(&ids) == y);
             let Some(k) = on else {
                 continue;
             };
             let a = &axes[k];
-            let px = reading.at.y - area.y0;
-            reading.text = count(k).and_then(|n| a.write(resolved, area.height(), n, px));
+            reading.text = count(k).and_then(|n| {
+                if axis::across(a.orient()) {
+                    a.write(resolved, area.width(), n, reading.at.x - area.x0)
+                } else {
+                    a.write(resolved, area.height(), n, reading.at.y - area.y0)
+                }
+            });
             if reading.label.is_none() {
                 reading.label = title(a.title());
             }
@@ -331,10 +351,11 @@ impl Index {
     }
 
     /// What the curves of the panel whose plot area holds `at` (figure px,
-    /// edges included) show at its x: each line's and area's place, data,
-    /// label and color there, straight between the two points it passes
-    /// through on either side, and each bar's whose width spans the x. A
-    /// curve that does not span the x is left out. `None` outside every
+    /// edges included) show at its x: each line's, area's and ribbon edge's
+    /// place, data, label and color there, straight between the two points
+    /// it passes through on either side, each bar's whose width (a
+    /// horizontal bar's height) spans `at`, and the cell that holds it. A
+    /// curve that does not span `at` is left out. `None` outside every
     /// plot area. Curves read their points inside the plot area, as hit
     /// testing does, so a readout follows the zoomed view. Names and values
     /// are left to [`Figure::read`], which writes them.
@@ -366,7 +387,7 @@ impl Index {
         let (readings, ys) = self.curves[panel]
             .1
             .iter()
-            .filter_map(|curve| Some((curve.at(at.x)?, curve.y)))
+            .filter_map(|curve| Some((curve.at(at)?, curve.y)))
             .unzip();
         let readout = Readout {
             panel,
@@ -380,39 +401,52 @@ impl Index {
 }
 
 impl Curve {
-    /// The curve at `x` figure px: a bar whose width spans `x`, or else
-    /// the line between the last point at or left of it and the first right
-    /// of it; `None` when it does not span `x`.
-    fn at(&self, x: f64) -> Option<Reading> {
-        let reading = |at, data| Reading {
+    /// The curve at `at`, figure px: the bar or cell whose region holds
+    /// `at`, or else the line at `at`'s x between the last point at or left
+    /// of it and the first right of it; `None` when it does not span `at`.
+    fn at(&self, at: Point) -> Option<Reading> {
+        let x = at.x;
+        let reading = |p, data, index| Reading {
             mark: self.mark,
             label: self.label.clone(),
             color: self.color,
-            at,
+            at: p,
             data,
             text: None,
+            index,
+            tip: Vec::new(),
         };
-        if self.points.iter().any(|p| p.across.is_some()) {
-            let bar = self
+        if self.points.iter().any(|p| p.within.is_some()) {
+            let (item, r) = self
                 .points
                 .iter()
-                .find(|p| p.across.is_some_and(|[a, b]| (a..=b).contains(&x)))?;
-            return Some(reading(Point::new(x, bar.at.y), bar.data));
+                .find_map(|p| Some((p, p.within.filter(|r| mark::within(*r, at))?)))?;
+            // Along a side the region spans whole, the reading keeps its value
+            // end; along the others it follows the position read.
+            let along = |bounded: f64, read: f64, own: f64| {
+                if bounded.is_finite() { read } else { own }
+            };
+            let p = Point::new(
+                along(r.width(), at.x, item.at.x),
+                along(r.height(), at.y, item.at.y),
+            );
+            return Some(reading(p, item.data, item.index));
         }
         let after = self.points.partition_point(|p| p.at.x <= x);
         let a = self.points.get(after.checked_sub(1)?)?;
-        let (p, data) = match self.points.get(after) {
+        let (p, data, index) = match self.points.get(after) {
             Some(b) => {
                 let t = (x - a.at.x) / (b.at.x - a.at.x);
                 let data = a
                     .data
                     .zip(b.data)
                     .map(|(da, db)| [0, 1].map(|k| da[k] + t * (db[k] - da[k])));
-                (a.at.lerp(b.at, t), data)
+                let index = if t <= 0.5 { a.index } else { b.index };
+                (a.at.lerp(b.at, t), data, index)
             }
-            None if a.at.x == x => (a.at, a.data),
+            None if a.at.x == x => (a.at, a.data, a.index),
             None => return None,
         };
-        Some(reading(p, data))
+        Some(reading(p, data, index))
     }
 }

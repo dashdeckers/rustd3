@@ -315,10 +315,12 @@ and `.keep_label(true)` keeps the title, as matplotlib's `sharex` does.
 | `note(at, text, x, y)` | a label at a data position; `.size(px)`, `.bold(true)` and `.font(family)` set its text; `.avoid(Avoid::Step)` steps aside for the notes before it, `Avoid::Drop` leaves it out |
 | `rule_x(value, x)`, `rule_y` | a reference line across the plot area; `.label(text)` names it, `.label_at(Place::Start)` and `.label_offset(dx, dy)` move the name, `.label_size(px)` sizes it |
 
-Dots, lines, bars and rects say what their items are with
-`.tip(|i| words)`: a name and a value per line for item `i`, asked for
-only when the item is hovered (`Figure::tip(panel, mark, index)` for a
-`hit::Hit`, and the `Plot` widget's hover).
+Dots, lines, areas, ribbons, bars, rects and images say what their items
+are with `.tip(|i| words)`: a name and a value per line for item `i`
+(an image's cell, row × cols + column), asked for only when the item is
+hovered or read (`Figure::tip(panel, mark, index)` for a `hit::Hit`,
+`hit::Reading::tip` in a readout, and the `Plot` widget's hover). A
+histogram says each bar from its ends and count, `.tip(|[a, b], n| words)`.
 
 Areas and bars take a `hatch::Hatch`. A density over more than 10,000
 values is estimated from linearly binned values convolved with the
@@ -551,10 +553,11 @@ keeps a figure (a `Figure<'static>`) lends it, `Plot::new(&self.fig)`
   (`plot::Hover`) from a hit index of the last drawing list
   (`rustd3::figure::hit`), with what its mark says of it (`Hover::tip`).
   `Plot::crosshair(false)` and `highlight(false)` turn them off.
-  `Plot::on_readout` reports every line, area and bar of the panel under
-  the pointer at its x (data x and y, label, color), with the x and each
-  value written as their axes write their ticks (`Figure::read`), for a
-  readout of all curves.
+  `Plot::on_readout` reports every line, area, ribbon edge and bar of the
+  panel under the pointer at its x, and the image cell under it (data x
+  and y, label, color, the item and what its mark says of it), with the x
+  and each value written as their axes write their ticks, an instant to
+  the pixel (`Figure::read`), for a readout of all curves.
 - **Live data.** Append to a `series::Recording` and rebuild the figure;
   the hashes of the drawing list's parts are the dependency tracker, so
   only the cells the new data touched render. `Fit::Window(span)` on x

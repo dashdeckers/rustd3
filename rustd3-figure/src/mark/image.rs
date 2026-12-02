@@ -7,9 +7,9 @@ use peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
 
 use crate::figure::Fits;
 use crate::list::{Command, List};
-use crate::mark::{Ctx, Error, Mark};
+use crate::mark::{Ctx, Error, Mark, Words, told};
 use crate::scale::{Paint, Position, ScaleRef};
-use crate::text;
+use crate::{hit, text};
 
 /// A raster heatmap: one pixel per cell of a [`Grid`], colored through a
 /// handle and stretched over the grid's extent with nearest sampling.
@@ -23,6 +23,7 @@ where
     x: ScaleRef<X>,
     y: ScaleRef<Y>,
     color: ScaleRef<C>,
+    tip: Option<Words>,
 }
 
 impl<X, Y, C> std::fmt::Debug for Image<X, Y, C>
@@ -99,7 +100,50 @@ where
     Y: Position<Domain = f64>,
     C: Paint<Domain = f64>,
 {
-    Image { grid, x, y, color }
+    Image {
+        grid,
+        x,
+        y,
+        color,
+        tip: None,
+    }
+}
+
+impl<X, Y, C> Image<X, Y, C>
+where
+    X: Position<Domain = f64>,
+    Y: Position<Domain = f64>,
+    C: Paint<Domain = f64>,
+{
+    /// Says `words(i)` of cell `i` (row × cols + column, as the grid's
+    /// values lie) when the pointer is at its middle or a readout reads in
+    /// it, as [`Dots::tip`](crate::mark::Dots::tip) does: a cell says its
+    /// value. Only an image that says something is hit-tested, cell by
+    /// cell inside the plot area.
+    ///
+    /// ```
+    /// use rustd3_core::{scale, scheme};
+    /// use rustd3_figure::Figure;
+    /// use rustd3_figure::mark::{Grid, image};
+    ///
+    /// let values = vec![0.25, 0.5, 0.75, 1.0];
+    /// let grid = Grid::new(2, 2, values.clone())?;
+    /// let mut fig = Figure::new();
+    /// let (x, y) = (fig.fit(scale::linear()), fig.fit(scale::linear()));
+    /// let heat = fig.scale(scale::sequential([0.0, 1.0], scheme::viridis));
+    /// fig.panel(0, 0).mark(
+    ///     image(grid, x, y, heat).tip(move |i| vec![("value".into(), values[i].to_string())]),
+    /// );
+    /// assert_eq!(fig.tip(0, 0, 2), [("value".to_owned(), "0.75".to_owned())]);
+    /// # Ok::<(), rustd3_figure::mark::Error>(())
+    /// ```
+    #[must_use]
+    pub fn tip(self, words: impl Fn(usize) -> Vec<(String, String)> + 'static) -> Self {
+        Self {
+            tip: Some(Box::new(words)),
+            ..self
+        }
+    }
 }
 
 impl Grid {
@@ -219,6 +263,37 @@ where
             smooth: false,
         });
     }
+
+    /// When it says something, each cell that reaches into the plot area,
+    /// at its middle, with its index: a curve a readout reads within each
+    /// cell.
+    fn hits(&self, ctx: &Ctx<'_>, sink: &mut hit::Sink) {
+        let (Some(sx), Some(sy), Some(_)) = (ctx.x(self.x), ctx.y(self.y), &self.tip) else {
+            return;
+        };
+        let area = ctx.get_rect().with_origin(kurbo::Point::ORIGIN);
+        let across =
+            ends(&sx, self.grid.x).and_then(|p| Span::new(p, self.grid.cols, [area.x0, area.x1]));
+        let up =
+            ends(&sy, self.grid.y).and_then(|p| Span::new(p, self.grid.rows, [area.y0, area.y1]));
+        let (Some(across), Some(up)) = (across, up) else {
+            return;
+        };
+        sink.series(None, ctx.get_theme().get_ink());
+        for k in up.first..up.last {
+            let [y0, y1] = up.edges(k);
+            for j in across.first..across.last {
+                let [x0, x1] = across.edges(j);
+                let cell = kurbo::Rect::new(x0, y0, x1, y1);
+                let index = up.cell(k) * self.grid.cols + across.cell(j);
+                sink.push_within(index, cell.center(), cell);
+            }
+        }
+    }
+
+    fn tip(&self, index: usize) -> Vec<(String, String)> {
+        told(self.tip.as_ref(), index)
+    }
 }
 
 impl Span {
@@ -246,6 +321,14 @@ impl Span {
     /// The grid's cell at position `k` from the low px end.
     fn cell(&self, k: usize) -> usize {
         if self.reversed { self.n - 1 - k } else { k }
+    }
+
+    /// Where the cell at position `k` from the low px end starts and ends,
+    /// px.
+    fn edges(&self, k: usize) -> [f64; 2] {
+        let step = (self.hi - self.lo) / (self.last - self.first) as f64;
+        let start = self.lo + (k - self.first) as f64 * step;
+        [start, start + step]
     }
 }
 

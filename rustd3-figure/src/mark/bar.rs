@@ -470,18 +470,22 @@ impl<'a, X: Position<Domain = f64>, Y: Position> Mark<'a> for BarX<X, Y> {
 
     /// Per bar, the center of its value end (the right end of a bar from a
     /// base left of its value; a span's second end) when it lies in the
-    /// plot area, with its row's index.
+    /// plot area, with its row's index. The bars are a curve a readout
+    /// reads along each bar's height, its values on x.
     fn hits(&self, ctx: &Ctx<'_>, sink: &mut hit::Sink) {
         let (Some(sx), Some(sy)) = (ctx.x(self.x), ctx.y(self.y)) else {
             return;
         };
+        sink.series(self.bars.color.label(), self.bars.color.resolve(ctx));
+        sink.values_on(self.x);
         let h = ctx.get_rect().height();
         let band = ctx.band();
         let area = ctx.get_rect().with_origin(Point::ORIGIN);
         for (i, [y0, y1], [_, x]) in self.bars.placed(ctx, (&sy, &sx), h, [band.x0, band.x1]) {
             let p = Point::new(x, (y0 + y1) / 2.0);
             if within(area, p) {
-                sink.push(i, p);
+                let along = kurbo::Rect::new(f64::NEG_INFINITY, y0, f64::INFINITY, y1);
+                sink.push_within(i, p, along);
             }
         }
     }

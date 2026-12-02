@@ -64,7 +64,11 @@ pub struct Histogram<X: Binned, Y: Position<Domain = f64>> {
     color: Color,
     hatch: Option<Hatch>,
     dodge: bool,
+    tip: Option<Said<<X as Kind>::Domain>>,
 }
+
+/// The words a histogram says of a bar from its two ends and its count.
+type Said<D> = Box<dyn Fn(&[D; 2], f64) -> Vec<(String, String)>>;
 
 impl<X: Binned, Y: Position<Domain = f64>> std::fmt::Debug for Histogram<X, Y> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -145,6 +149,7 @@ where
         color: Color::Theme,
         hatch: None,
         dodge: false,
+        tip: None,
     }
 }
 
@@ -186,6 +191,36 @@ impl<X: Binned, Y: Position<Domain = f64>> Histogram<X, Y> {
     pub fn dodge(self) -> Self {
         Self {
             dodge: true,
+            ..self
+        }
+    }
+
+    /// Says `words(ends, count)` of each bar when the pointer is at the
+    /// middle of its top or a readout reads across it: `ends` are the first
+    /// and last value it spans (its key twice, or its bin's edges) and
+    /// `count` its count.
+    ///
+    /// ```
+    /// use rustd3_core::scale;
+    /// use rustd3_figure::Figure;
+    /// use rustd3_figure::mark::{Bins, histogram};
+    ///
+    /// let mut fig = Figure::new();
+    /// let (x, count) = (fig.fit(scale::linear()), fig.fit(scale::linear()));
+    /// fig.panel(0, 0).mark(
+    ///     histogram([1.0, 1.5, 3.0], x, count)
+    ///         .bins(Bins::Count(2))
+    ///         .tip(|[a, b], n| vec![(format!("{a} to {b}"), n.to_string())]),
+    /// );
+    /// assert_eq!(fig.tip(0, 0, 0), [("1 to 2".to_owned(), "2".to_owned())]);
+    /// ```
+    #[must_use]
+    pub fn tip(
+        self,
+        words: impl Fn(&[X::Domain; 2], f64) -> Vec<(String, String)> + 'static,
+    ) -> Self {
+        Self {
+            tip: Some(Box::new(words)),
             ..self
         }
     }
@@ -232,6 +267,13 @@ impl<'a, X: Binned, Y: Position<Domain = f64>> Mark<'a> for Histogram<X, Y> {
             if within(area, p) {
                 sink.push_across(i, p, [x0, x1]);
             }
+        }
+    }
+
+    fn tip(&self, index: usize) -> Vec<(String, String)> {
+        match (&self.tip, self.bars.get(index)) {
+            (Some(words), Some((ends, count))) => words(ends, *count),
+            _ => Vec::new(),
         }
     }
 

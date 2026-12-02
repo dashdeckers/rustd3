@@ -176,12 +176,23 @@ The first release.
   the readout's x named by the panel's horizontal axis and written as it
   writes its ticks (`Readout::label`, `text`), each curve's value written
   by the axis it is on (`Reading::text`) and a curve without a key named
-  by that axis's title. Instants are written at the unit of the ticks'
-  interval, so time scales read too. Areas read as lines do, and vertical
-  and histogram bars across their width. A mark of your own says which
-  handle its values are on with `hit::Sink::values_on` and stands for a
-  span of x with `Sink::push_across`. `Text::plain` gives a label's
+  by that axis's title. Instants are written at the coarsest unit no
+  longer than a pixel of the axis, so a reading between two ticks shows
+  its own time (12:29 between ticks at 12:00 and 15:00), not the tick's.
+  Areas read as lines do, ribbons as their two edges, vertical and
+  histogram bars across their width, horizontal bars along their height
+  (written by the horizontal axis) and the cells of an image that says
+  something within each cell. Each reading names the item read
+  (`Reading::index`) and holds what its mark says of it (`Reading::tip`).
+  A mark of your own says which handle its values are on with
+  `hit::Sink::values_on`, stands for a span of x with `Sink::push_across`
+  and for a region with `Sink::push_within`, and reports a second curve
+  by calling `Sink::series` again. `Text::plain` gives a label's
   characters without typst.
+- Areas, ribbons and images say what their items are (`.tip(words)`), and
+  a histogram says each bar from its ends and count
+  (`.tip(|[a, b], count| …)`). Ribbons report the points of both edges to
+  the hit index, and an image that says something its cells' middles.
 
 ### iced (`rustd3-iced`, from git)
 
