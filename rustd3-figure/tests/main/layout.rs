@@ -412,6 +412,36 @@ fn a_panel_title_adds_the_title_pad_the_descender_and_its_ink_ascent_on_top() {
     assert!((area.y0 - expected).abs() < 1e-9, "{area:?}");
 }
 
+#[test]
+fn a_panel_title_of_two_lines_keeps_its_last_baseline_and_rises_by_the_first() {
+    let size = Size::new(640.0, 480.0);
+    let drawn = |title: &'static str| {
+        let (fig, ..) = one_panel(|p, _, _| {
+            p.title(title);
+        });
+        let list = fig.draw_with(&mut cache(), size, Target::Vector, &Held::default());
+        assert_eq!(fig.check(size), []);
+        (
+            resolve_at(&fig, size).get_plot_areas()[0],
+            title_baselines(&list, 0),
+        )
+    };
+    let (one, lines) = drawn("Wheel: RL");
+    let [last] = lines[..] else {
+        panic!("one line: {lines:?}");
+    };
+    let (two, lines) = drawn("Wheel: RL\nbucket 3");
+    let [first, second] = lines[..] else {
+        panic!("two lines: {lines:?}");
+    };
+    let [_, descender] = line_box(16.0);
+    for (area, baseline) in [(one, last), (two, second)] {
+        assert!((area.y0 - baseline - 8.0 - descender).abs() < 1e-9);
+    }
+    assert!(second - first > 16.0, "{first} {second}");
+    assert!((two.y0 - one.y0 - (second - first)).abs() < 1e-9);
+}
+
 /// The baselines of panel `panel`'s title in `list`: each run's origin.
 fn title_baselines(list: &List, panel: u64) -> Vec<f64> {
     let id = part::Id::new(5 << 56 | panel << 32);

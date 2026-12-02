@@ -92,7 +92,10 @@ impl<'a> Panel<'a> {
         self
     }
 
-    /// A title centered above the plot area and its top axes.
+    /// A title centered above the plot area and its top axes. A title of
+    /// several lines (`\n`) centers them on each other and keeps its last
+    /// baseline where the titles of its grid row have theirs; its first
+    /// lines take room above.
     pub fn title(&mut self, t: impl Into<Text>) -> &mut Self {
         self.title = Some(t.into());
         self

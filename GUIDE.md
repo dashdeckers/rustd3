@@ -338,7 +338,9 @@ public API, written to be copied and changed.
 ### Text, math and labels
 
 Every label is a `rustd3::figure::text::Text`: literal spans and typst
-markup, with explicit `\n` line breaks.
+markup, with explicit `\n` line breaks. A panel title of several lines
+keeps its last baseline on its row's and takes room above for the others,
+so a facet's title can name its value on a line of its own.
 
 ```rust
 use rustd3::color::Rgb;
