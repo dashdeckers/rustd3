@@ -610,6 +610,32 @@ fn cheap_refresh_renders_inline() {
 }
 
 #[test]
+fn a_snapshot_without_a_window_shows_every_cell() {
+    // iced_test's simulator hints no scale and sends no `Waken`, so
+    // `Render::Auto` renders inline there, the dense tiles the pool would
+    // take as well as the axes: one snapshot shows the whole plot.
+    let k = 2.0;
+    let (tx, rx) = mpsc::channel();
+    let plot = Plot::<()>::new(scatter(20_000))
+        .scale_factor(k)
+        .probe(Probe::new(clock, tx));
+    let Some(mut ui) = crate::simulator((MEDIUM.width, MEDIUM.height), plot) else {
+        return;
+    };
+    assert!(ui.snapshot(&iced::Theme::Light).is_ok());
+    let samples: Vec<Sample> = rx.try_iter().collect();
+    let (_, images, missing, previews) = last_frame(&samples);
+    let model = modelled(&samples, None);
+    println!("snapshot without a window: {images} cells and tiles, model {model:.1} ms, inline");
+    assert_eq!((missing, previews), (0, 0));
+    assert!(
+        model > 8.35,
+        "in a window the pool would take some: {model} ms"
+    );
+    assert!(rasters(&samples).iter().all(|&(_, _, inline)| inline));
+}
+
+#[test]
 fn expensive_refresh_uses_the_worker() {
     let _workers = workers();
     let k = 2.0;

@@ -208,6 +208,10 @@ The first release.
   `Plot::on_panic(f)` hears it once. The figure is not called again until
   the plot is given a figure of another id. The plot needs a renderer
   that draws text as well as images, as iced's does.
+- `Render::Auto` renders inline where no window drives the plot (the
+  renderer reports no scale, as in iced_test's `Simulator`): nothing sends
+  `Event::Waken` there, and one snapshot shows the whole plot, axes
+  included.
 - `Plot::new` takes a `&Figure<'static>` as well as a `Figure`
   (`plot::Source`): an app that keeps a figure shows it at every redraw
   without building it again.

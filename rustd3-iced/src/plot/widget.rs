@@ -650,8 +650,15 @@ where
                 shell.request_redraw();
             }
             Event::Window(window::Event::RedrawRequested(now)) => {
+                // A renderer no window hinted (iced_test's `Simulator`) has
+                // nothing that sends `Waken`, so no pool result would land.
+                let render = if self.render == Render::Auto && renderer.scale().is_none() {
+                    Render::Inline
+                } else {
+                    self.render
+                };
                 let pipeline = Pipeline {
-                    render: self.render,
+                    render,
                     caching: self.caching,
                     revision: self.revision,
                     probe: self.probe.as_ref(),

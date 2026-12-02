@@ -559,6 +559,7 @@ keeps a figure (a `Figure<'static>`) lends it, `Plot::new(&self.fig)`
   cost model says they fit half the frame budget, the rest on a pool of
   `Plot::threads(n)` threads (default: the available parallelism minus
   one, 1 to 8); `Plot::render(Render::Inline | Worker)` forces a path.
+  Without a window (iced's test simulator) `Auto` renders inline.
   Results land newest first, and an older result never replaces a newer
   image.
 - **Scale factor.** The widget renders for the window's scale factor;

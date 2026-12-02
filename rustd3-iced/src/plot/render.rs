@@ -41,6 +41,10 @@ pub enum Render {
     /// work item. Each widget fits it to its own timed renders, with the
     /// tiles fitted apart from the gutters and overlays. Two constants
     /// seed it, fitted to a 1920 × 1520 device px figure of 5,600 dots.
+    ///
+    /// Without a window, where the renderer reports no scale (iced_test's
+    /// `Simulator`), nothing sends `Event::Waken`, so `Auto` renders
+    /// inline: one snapshot shows the whole plot.
     #[default]
     Auto,
     /// Always on the UI thread, inside `RedrawRequested`, gestures
