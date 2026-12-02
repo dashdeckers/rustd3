@@ -55,10 +55,10 @@ impl<'a> Figure<'a> {
     /// `facet` replaces it. Its inset legends stay in its panel; its
     /// figure-slot legends are kept, and unless with `Share::None` a slot
     /// legend on the facet table position of one an earlier facet brought
-    /// to the same slot is kept once. What it noted for
-    /// [`check`](Figure::check) carries over. Its theme, locale
-    /// ([`get_locale`](Figure::get_locale)), grid weights and axis room give
-    /// way to this figure's; it takes the rows and columns
+    /// to the same slot is kept once, listing the keys of both palettes.
+    /// What it noted for [`check`](Figure::check) carries over. Its theme,
+    /// locale ([`get_locale`](Figure::get_locale)), grid weights, axis room
+    /// and gutters give way to this figure's; it takes the rows and columns
     /// [`get_extent`](Figure::get_extent) gives from `at`.
     ///
     /// ```
@@ -100,6 +100,7 @@ impl<'a> Figure<'a> {
             legends,
             noted,
             axis_room: _,
+            gutters: _,
             taken,
             shared: _,
             slotted: _,

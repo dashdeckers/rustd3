@@ -20,6 +20,7 @@ pub(crate) use facet::Remap;
 pub use fits::Fits;
 pub use held::Held;
 pub use resolved::Resolved;
+use rustd3_core::axis::Orient;
 use rustd3_core::locale::Locale;
 pub use save::Error;
 
@@ -143,6 +144,8 @@ pub struct Figure<'a> {
     /// The room past labeled vertical axes, in widths of "0", in place of
     /// the target's.
     axis_room: Option<f64>,
+    /// The fixed room beside every plot area, px: top, right, bottom, left.
+    gutters: [Option<f64>; 4],
     /// The figures taken in by `facet`, each with the table positions its
     /// scales went to.
     taken: Vec<(Id, Vec<usize>)>,
@@ -197,6 +200,7 @@ impl<'a> Figure<'a> {
             legends: Vec::new(),
             noted: Vec::new(),
             axis_room: None,
+            gutters: [None; 4],
             taken: Vec::new(),
             shared: HashMap::new(),
             slotted: Vec::new(),
@@ -411,6 +415,34 @@ impl<'a> Figure<'a> {
         self.axis_room.unwrap_or(default)
     }
 
+    /// Fixes the room beside every plot area on side `side` at `px`, in
+    /// place of the room its axes, labels and titles reach, so that two
+    /// figures with the same gutters, theme, size and slot legends lay
+    /// their plot areas out alike whatever their labels. Every grid track
+    /// takes it, between panels as at the grid's edges; what reaches
+    /// further is drawn there all the same. A `px` that is not finite and
+    /// 0 or more leaves the side as it was.
+    ///
+    /// ```
+    /// use rustd3_core::axis::Orient;
+    /// use rustd3_figure::Figure;
+    ///
+    /// let mut fig = Figure::new();
+    /// fig.gutter(Orient::Left, 64.0); // y tick labels of any width
+    /// ```
+    pub fn gutter(&mut self, side: Orient, px: f64) -> &mut Self {
+        if px.is_finite() && px >= 0.0 {
+            self.gutters[side_index(side)] = Some(px);
+        }
+        self
+    }
+
+    /// The gutters [`gutter`](Figure::gutter) fixed, px: top, right,
+    /// bottom, left.
+    pub(crate) fn gutters(&self) -> [Option<f64>; 4] {
+        self.gutters
+    }
+
     /// Places guide `g` in figure slot `slot`, outside the grid. A legend
     /// above or below the grid is a row centered on the plot areas, and one
     /// beside it is a column. A colorbar runs along its side, as long as
@@ -610,5 +642,15 @@ impl<'a> Figure<'a> {
             .expect("invariant: a figure holds fewer than 2^32 scales");
         self.scales.push(entry);
         ScaleRef::new(self.id, index)
+    }
+}
+
+/// The index of side `side`: top, right, bottom, left.
+fn side_index(side: Orient) -> usize {
+    match side {
+        Orient::Top => 0,
+        Orient::Right => 1,
+        Orient::Bottom => 2,
+        Orient::Left => 3,
     }
 }

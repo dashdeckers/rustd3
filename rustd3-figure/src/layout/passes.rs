@@ -498,8 +498,8 @@ fn inner(size: Size, em: f64, [top, right, bottom, left]: [f64; 4]) -> Rect {
 }
 
 /// The plot areas of `figure`'s panels with the tracks filling `inner` and
-/// each panel reaching `reaches` past its plot area, their edges snapped by
-/// `snap`. A panel's left reach counts against its first column, its right
+/// each panel reaching `reaches` past its plot area (or the figure's gutter
+/// on a side it fixes), their edges snapped by `snap`. A panel's left reach counts against its first column, its right
 /// reach against its last, and likewise for rows; its plot area runs from
 /// its first track's start to its last track's end. Edges are snapped one
 /// by one, so panels that share an edge still share it.
@@ -524,6 +524,16 @@ fn place(figure: &Figure<'_>, inner: Rect, reaches: &[Reach], snap: Snap) -> Pla
         row_reach[r.end - 1][1] = row_reach[r.end - 1][1].max(reach.bottom);
         col_reach[c.start][0] = col_reach[c.start][0].max(reach.left);
         col_reach[c.end - 1][1] = col_reach[c.end - 1][1].max(reach.right);
+    }
+    // Fixed gutters replace what the decorations reach.
+    let [top, right, bottom, left] = figure.gutters();
+    for [low, high] in &mut row_reach {
+        *low = top.unwrap_or(*low);
+        *high = bottom.unwrap_or(*high);
+    }
+    for [low, high] in &mut col_reach {
+        *low = left.unwrap_or(*low);
+        *high = right.unwrap_or(*high);
     }
     let (row_gaps, col_gaps) = (grid.row_gaps_px(rows, em), grid.col_gaps_px(cols, em));
     let ys = layout::tracks(

@@ -413,7 +413,9 @@ column share their plot area's `x` and width exactly, and panels of one
 row their `y` and height. On the screen every labeled vertical axis keeps
 room for two more digits past its labels, so a zoom does not move the plot
 area; `fig.axis_room(n)` sets that room for every target, so a PNG and the
-live widget lay out alike.
+live widget lay out alike. The room still follows the labels; to line up
+the plot areas of separate figures, `fig.gutter(Orient::Left, px)` fixes
+the room beside every plot area on a side (`rustd3::axis::Orient`).
 
 ### Themes
 

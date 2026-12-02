@@ -135,6 +135,10 @@ The first release.
 - `Figure::axis_room(zeros)` sets the room labeled vertical axes keep for
   growing labels, in widths of "0", for every target: 2 on the screen and
   0 in files by default, so a file and the live plot can match.
+- `Figure::gutter(side, px)` fixes the room beside every plot area on a
+  side, in place of what its axes and labels reach, so two figures whose
+  tick labels differ in width lay their plot areas out alike. The axis
+  room still fits the room to the labels it holds.
 - `Figure::facet(at, other, Share::Scales | Share::None)` takes a figure
   built on its own in as panels of a grid, its handles remapped to the
   figure's table: the position scales of facets that share fit every

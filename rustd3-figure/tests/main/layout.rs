@@ -1,6 +1,7 @@
 //! Layout by protrusions: tracks, padding, the figure title's reserve, and
 //! attached panels sharing pixel ranges exactly.
 
+use rustd3_core::axis::Orient;
 use rustd3_core::color::Rgb;
 use rustd3_core::locale::Locale;
 use rustd3_core::scale::{self, Linear, Ticks};
@@ -1358,6 +1359,49 @@ fn the_axis_room_lays_every_target_out_alike() {
     assert!(near(&lefts(Some(0.0)), by_target[2]));
     assert_eq!(lefts(Some(f64::NAN)), by_target);
     assert_eq!(lefts(Some(-1.0)), by_target);
+}
+
+#[test]
+fn fixed_gutters_line_up_figures_whose_labels_differ() {
+    let size = Size::new(640.0, 480.0);
+    // Two plots of one x, their y labels of other widths, the second titled.
+    let figure = |top: f64, title: Option<&str>, gutters: bool| {
+        let mut fig = Figure::new();
+        let x = fig.scale(scale::linear().domain([0.0, 10.0]));
+        let y = fig.scale(scale::linear().domain([0.0, top]));
+        let left = match title {
+            Some(t) => axis::left(y).label(t),
+            None => axis::left(y),
+        };
+        fig.panel(0, 0)
+            .axis(axis::bottom(x).label("t [s]"))
+            .axis(left);
+        if gutters {
+            fig.gutter(Orient::Left, 72.0).gutter(Orient::Right, 12.0);
+        }
+        fig
+    };
+    let spans = |gutters: bool| {
+        [(1.0, None), (250_000.0, Some("power [W]"))].map(|(top, title)| {
+            let area = resolve_at(&figure(top, title, gutters), size).get_plot_areas()[0];
+            [area.x0, area.x1]
+        })
+    };
+    let [a, b] = spans(false);
+    assert!(b[0] - a[0] > 30.0, "fitted to their labels: {a:?} {b:?}");
+    let [a, b] = spans(true);
+    assert_eq!(a, b);
+    let expected = [PAD + 72.0, 640.0 - PAD - 12.0];
+    assert!(
+        a.iter().zip(expected).all(|(x, e)| (x - e).abs() < 1e-9),
+        "{a:?}"
+    );
+    // A gutter that is not a length leaves the side fitted.
+    let mut fig = figure(1.0, None, false);
+    fig.gutter(Orient::Left, f64::NAN)
+        .gutter(Orient::Left, -1.0);
+    let fitted = resolve_at(&figure(1.0, None, false), size).get_plot_areas()[0];
+    assert_eq!(resolve_at(&fig, size).get_plot_areas()[0], fitted);
 }
 
 #[test]
