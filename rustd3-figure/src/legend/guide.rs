@@ -50,4 +50,12 @@ impl Stored<'_> {
             Stored::Bar(bar) => bar.remap(to),
         }
     }
+
+    /// Adds the keys of `other`, the same guide of another facet, after its
+    /// own; a colorbar stays its first facet's.
+    pub(crate) fn join(&mut self, other: &Stored<'_>) {
+        if let (Stored::Keys(keys), Stored::Keys(other)) = (self, other) {
+            keys.join(&**other);
+        }
+    }
 }

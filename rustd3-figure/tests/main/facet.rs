@@ -227,7 +227,8 @@ fn a_figure_reports_its_locale_and_the_rows_and_columns_its_panels_reach() {
     assert_eq!(resolve(&grid, &Held::default()).get_plot_areas().len(), 4);
 }
 
-/// The labels of `fig`'s inset legend `index` of panel `panel`.
+/// The labels of `fig`'s inset legend `index` of panel `panel`, or of its
+/// figure-slot legend `index` for panel `(1 << 24) - 1`.
 fn inset_labels(fig: &Figure<'_>, panel: u64, index: u64) -> Vec<String> {
     let list = fig.draw_with(&mut cache(), SIZE, Target::Vector, &Held::default());
     let id = rustd3_figure::list::part::Id::new(7 << 56 | panel << 32 | index);
@@ -277,6 +278,44 @@ fn shared_facets_keep_their_own_legends_entries() {
     // The position scales are still one.
     let r = resolve(&fig, &Held::default());
     assert!(!r.get_plan(1, 1).expect("the middle y axis").labeled);
+}
+
+/// A facet of one line per key of `keys`, its palette's legend right of the
+/// grid.
+fn keyed(keys: &[&'static str]) -> Figure<'static> {
+    let mut fig = Figure::new();
+    let x = fig.scale(scale::linear().domain([0.0, 1.0]));
+    let y = fig.scale(scale::linear().domain([0.0, 1.0]));
+    let color = fig.scale(scale::ordinal(keys.to_vec(), COLORBLIND));
+    let panel = fig.panel(0, 0).axis(axis::bottom(x)).axis(axis::left(y));
+    for key in keys {
+        panel.mark(line([(0.0, 0.5), (1.0, 0.5)], x, y).stroke(color, *key));
+    }
+    fig.legend(Slot::Right, legend(color));
+    fig
+}
+
+#[test]
+fn a_slot_legend_of_shared_facets_lists_every_facets_keys_once_in_order() {
+    let facets: [&[&'static str]; 3] = [&["FL", "FR"], &[], &["RL", "FR"]];
+    for share in [Share::Scales, Share::X] {
+        let mut fig = Figure::new();
+        for (col, keys) in facets.into_iter().enumerate() {
+            fig.facet(Cell::new(0, col), keyed(keys), share);
+        }
+        assert_eq!(inset_labels(&fig, (1 << 24) - 1, 0), ["FL", "FR", "RL"]);
+        assert!(
+            inset_labels(&fig, (1 << 24) - 1, 1).is_empty(),
+            "one legend"
+        );
+    }
+    // Unshared facets keep a legend each.
+    let mut fig = Figure::new();
+    for (col, keys) in facets.into_iter().enumerate() {
+        fig.facet(Cell::new(0, col), keyed(keys), Share::None);
+    }
+    assert_eq!(inset_labels(&fig, (1 << 24) - 1, 0), ["FL", "FR"]);
+    assert_eq!(inset_labels(&fig, (1 << 24) - 1, 2), ["RL", "FR"]);
 }
 
 #[test]

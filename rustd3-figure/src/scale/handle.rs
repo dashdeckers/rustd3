@@ -105,4 +105,10 @@ impl<S> ScaleRef<S> {
     pub(crate) fn erased(self) -> ScaleRef<()> {
         ScaleRef::new(self.figure, self.index)
     }
+
+    /// The same handle read as one of scale type `T`; a scale of another
+    /// type is then not found.
+    pub(crate) fn cast<T>(self) -> ScaleRef<T> {
+        ScaleRef::new(self.figure, self.index)
+    }
 }

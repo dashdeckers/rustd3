@@ -160,18 +160,20 @@ impl<'a> Figure<'a> {
             panel.title(title);
         }
         // Facets that share scales are drawn by one plot: a slot legend of the
-        // same slot on the same facet table position is one legend, kept once.
+        // same slot on the same facet table position is one legend, kept once
+        // with the keys of every such facet.
         for (slot, mut stored) in legends {
             let [h] = stored.handles();
             let place = h.of(&from);
             let seen = (slot, place.unwrap_or(usize::MAX));
+            stored.remap(&remap);
             if share != Share::None && place.is_some() {
-                if self.slotted.contains(&seen) {
+                if let Some(&(_, k)) = self.slotted.iter().find(|(s, _)| *s == seen) {
+                    self.legends[k].1.join(&stored);
                     continue;
                 }
-                self.slotted.push(seen);
+                self.slotted.push((seen, self.legends.len()));
             }
-            stored.remap(&remap);
             self.legends.push((slot, stored));
         }
         self.outside

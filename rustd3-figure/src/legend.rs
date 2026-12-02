@@ -58,7 +58,9 @@ use crate::theme::Theme;
 /// first hatched one is. Otherwise it is a line when one is a line, dashed
 /// by the first on and off lengths of its dash, or else a dot for dots. A
 /// key no mark uses gets a square. [`glyph`](Legend::glyph) sets one
-/// swatch for every key.
+/// swatch for every key. A figure-slot legend that facets sharing scales
+/// bring once ([`Figure::facet`](crate::Figure::facet)) lists the keys of
+/// every facet's palette, each once, in the order first seen.
 ///
 /// ```
 /// use rustd3_core::scale;
@@ -78,6 +80,8 @@ use crate::theme::Theme;
 /// ```
 pub struct Legend<K> {
     palette: ScaleRef<Ordinal<K, Rgb>>,
+    /// The palettes of the facets whose legend joined this one.
+    joined: Vec<ScaleRef<Ordinal<K, Rgb>>>,
     title: Option<Text>,
     glyph: Option<Swatch>,
     label_size: Option<f64>,
@@ -95,6 +99,7 @@ impl<K> Clone for Legend<K> {
     fn clone(&self) -> Self {
         Legend {
             palette: self.palette,
+            joined: self.joined.clone(),
             title: self.title.clone(),
             glyph: self.glyph,
             label_size: self.label_size,
@@ -112,6 +117,7 @@ where
 {
     Legend {
         palette,
+        joined: Vec::new(),
         title: None,
         glyph: None,
         label_size: None,
@@ -244,6 +250,15 @@ pub(crate) trait Draw {
 
     /// Moves its handle to the table of the figure taking it in.
     fn remap(&mut self, _to: &Remap<'_>) {}
+
+    /// The palettes whose keys it lists: its own, then those joined.
+    fn palettes(&self) -> Vec<ScaleRef<()>> {
+        vec![self.scale()]
+    }
+
+    /// Adds the keys of `other`, the same legend of another facet, after
+    /// its own.
+    fn join(&mut self, _other: &dyn Draw) {}
 }
 
 impl<K> Draw for Legend<K>
@@ -255,16 +270,19 @@ where
     }
 
     fn entries(&self, resolved: &Resolved, _theme: &Theme) -> Vec<Entry> {
-        let (Some(palette), Some(index)) = (
-            resolved.get_scale(self.palette),
-            resolved.position(self.palette),
-        ) else {
-            return Vec::new();
-        };
-        palette
-            .get_domain()
-            .iter()
-            .map(|key| {
+        let mut seen: Vec<&K> = Vec::new();
+        let mut entries = Vec::new();
+        for h in std::iter::once(&self.palette).chain(&self.joined) {
+            let (Some(palette), Some(index)) = (resolved.get_scale(*h), resolved.position(*h))
+            else {
+                continue;
+            };
+            // A key an earlier palette listed keeps its first entry.
+            for key in palette.get_domain() {
+                if seen.contains(&key) {
+                    continue;
+                }
+                seen.push(key);
                 let is = |k: &dyn Any| k.downcast_ref::<K>() == Some(key);
                 let glyph = self
                     .glyph
@@ -275,15 +293,16 @@ where
                     Swatch::Square => c.with_opacity(resolved.opacity(index, is, c.opacity)),
                     Swatch::Dot | Swatch::Symbol { .. } | Swatch::Line { .. } => c,
                 };
-                Entry {
+                entries.push(Entry {
                     color: palette.apply(key).copied().map(shown),
                     label: key.to_string(),
                     glyph,
                     hatch: resolved.hatch(index, is).cloned(),
                     size: None,
-                }
-            })
-            .collect()
+                });
+            }
+        }
+        entries
     }
 
     fn title(&self) -> Option<&Text> {
@@ -304,5 +323,20 @@ where
 
     fn remap(&mut self, to: &Remap<'_>) {
         self.palette = to.apply(self.palette);
+        for h in &mut self.joined {
+            *h = to.apply(*h);
+        }
+    }
+
+    fn palettes(&self) -> Vec<ScaleRef<()>> {
+        let joined = self.joined.iter().map(|h| h.erased());
+        std::iter::once(self.palette.erased())
+            .chain(joined)
+            .collect()
+    }
+
+    fn join(&mut self, other: &dyn Draw) {
+        let palettes = other.palettes().into_iter().map(ScaleRef::cast);
+        self.joined.extend(palettes);
     }
 }

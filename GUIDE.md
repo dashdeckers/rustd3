@@ -255,8 +255,9 @@ axes, legends, zooms and brushes keep their scales wherever those went in
 the table; with `Share::Scales` a scale its axes, zooms or brushes are on,
 at a table position an earlier facet filled with one of its type, becomes
 that scale, fitted to every facet and zoomed together, and inner axes drop
-their tick labels; palettes, and with them each facet's legends, stay its
-own. `Share::X` shares only the scales across the plot areas and
+their tick labels; palettes, and with them each facet's inset legends, stay
+its own, and a slot legend the facets bring is kept once with every
+facet's keys. `Share::X` shares only the scales across the plot areas and
 `Share::Y` only those up them, as matplotlib's `sharex` and `sharey`;
 `Share::None` keeps every scale the facet's own. Its title becomes
 its panel's, and `fig.handle(h)` is the figure's own handle for a facet's `h`.

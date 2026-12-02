@@ -153,8 +153,9 @@ pub struct Figure<'a> {
     /// here of the first such facet's scale an axis, zoom or brush is on.
     shared: HashMap<usize, usize>,
     /// The slots and facet table positions of the figure-slot legends the
-    /// facets that share scales brought, each kept once.
-    slotted: Vec<(Slot, usize)>,
+    /// facets that share scales brought, each kept once, with its index in
+    /// `legends`.
+    slotted: Vec<((Slot, usize), usize)>,
 }
 
 impl<'a> std::fmt::Debug for Figure<'a> {
