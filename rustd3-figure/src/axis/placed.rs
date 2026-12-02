@@ -36,6 +36,9 @@ pub(crate) struct Placed {
     /// axis's offset or multiplier label: the panel's top reach without
     /// those labels.
     pub(crate) above: f64,
+    /// Where along the axis its title is centered, px from the plot area's
+    /// start to either end of a stretch; the plot area when `None`.
+    pub(crate) span: Option<[f64; 2]>,
 }
 
 impl Placed {
@@ -60,6 +63,7 @@ impl Placed {
             keep: Vec::new(),
             minors: Vec::new(),
             above: 0.0,
+            span: None,
         };
         placed.boxes = placed.measure(area, text, theme);
         placed.keep = vec![true; placed.boxes.len()];
@@ -140,7 +144,7 @@ impl Placed {
     /// [`Labels::oriented`]. The offset or multiplier label sits at the
     /// right end of a horizontal axis, a tick pad beyond the labels, or
     /// above the top end of a vertical one. The title sits a label pad past
-    /// all of them. Beside a vertical axis it is turned a quarter
+    /// all of them, centered on the plot area or on its span. Beside a vertical axis it is turned a quarter
     /// counter-clockwise so that it reads bottom to top on either side, as
     /// matplotlib draws every vertical label (its descenders toward a left
     /// axis, its ascenders toward a right one). Labels keep their positions
@@ -198,7 +202,8 @@ impl Placed {
                 h: text::anchor::Horizontal::Middle,
                 v,
             };
-            title.place(list, spine.at(length / 2.0, beyond), anchor, angle);
+            let [a, b] = self.span.unwrap_or([0.0, length]);
+            title.place(list, spine.at((a + b) / 2.0, beyond), anchor, angle);
         }
     }
 

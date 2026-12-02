@@ -119,6 +119,12 @@ impl Labels {
         self.title.as_ref()
     }
 
+    /// Leaves the title undrawn, once its room is taken: another axis draws
+    /// it for both.
+    pub(crate) fn untitle(&mut self) {
+        self.title = None;
+    }
+
     /// Each tick label's tick's absolute index.
     pub(crate) fn indices(&self) -> &[i64] {
         &self.indices

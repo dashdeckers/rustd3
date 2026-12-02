@@ -132,6 +132,12 @@ The first release.
 - `Axis::keep_label(true)` keeps an inner axis's title when it loses its
   tick labels to the panel further out that shows its handle, as
   matplotlib's `sharex` and `sharey` keep axis labels.
+- `Axis::share_label(true)` draws one title for the axes on a handle and
+  side whose panels end on one grid line, centered on their plot areas
+  together, as matplotlib's `supxlabel` and `supylabel`; each axis keeps
+  the title's room. `Panel::row_title(t)` sets a title right of the plot
+  area, turned to read top to bottom: the label of a row of facets, as
+  seaborn's margin titles.
 - `Figure::axis_room(zeros)` sets the room labeled vertical axes keep for
   growing labels, in widths of "0", for every target: 2 on the screen and
   0 in files by default, so a file and the live plot can match.

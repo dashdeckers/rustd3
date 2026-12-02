@@ -263,6 +263,9 @@ its panel's, and `fig.handle(h)` is the figure's own handle for a facet's `h`.
 `other.take_title()` lifts a plot's title to the grid instead,
 `get_locale()` reads its locale, and `get_extent()` gives the rows and
 columns its panels reach, the step to the next facet's cell.
+`panel.row_title(t)` on a row's last panel labels the row at its side, as
+seaborn's margin titles, and `.share_label(true)` on the facets' axes
+writes one axis title for the row or column.
 
 ### Scales and axes
 
@@ -299,6 +302,9 @@ group and labels each run of neighbors once, past the tick labels, and
 their keys through `Display`. An axis whose handle a panel further
 out on its side also shows is inner: it loses its tick labels and title,
 and `.keep_label(true)` keeps the title, as matplotlib's `sharex` does.
+`.share_label(true)` draws one title for the axes on its handle and side
+whose panels end on one grid line, centered on the row or column, as
+matplotlib's `supxlabel` does.
 
 ### Marks
 

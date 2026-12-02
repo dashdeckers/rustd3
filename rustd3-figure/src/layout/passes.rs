@@ -45,6 +45,9 @@ pub(crate) struct Laid {
     /// How far above the plot area the title's last baseline sits: the
     /// same for every panel whose cell starts in its grid row.
     pub(crate) heading: f64,
+    /// The row title's key, and how far right of the plot area its near
+    /// edge sits: the title pad past the panel's right reach.
+    pub(crate) side: Option<(Key, f64)>,
     /// Its inset legends, framed, and their top-left corners, in the order
     /// they were added.
     pub(crate) insets: Vec<(Block, Point)>,
@@ -77,7 +80,9 @@ impl Layout {
     /// - its title ([`headings`]). Its last baseline sits the title pad and
     ///   the text face's descender above the top-side axes of its grid row,
     ///   and at least the title pad and its ink height above the panel's
-    ///   own top reach.
+    ///   own top reach;
+    /// - its row title, turned: the title pad and its ink height past its
+    ///   right reach.
     ///
     /// Each column takes the largest reach of its panels per side, and each
     /// row likewise. The rest is split by weight inside 0.8 em of padding,
@@ -105,6 +110,10 @@ impl Layout {
         let titles: Vec<Option<Key>> = panels
             .iter()
             .map(|p| p.heading().map(|t| Key::new(t, &theme.title())))
+            .collect();
+        let sides: Vec<Option<Key>> = panels
+            .iter()
+            .map(|p| p.side().map(|t| Key::new(t, &theme.title())))
             .collect();
         let title = figure
             .get_title()
@@ -177,6 +186,7 @@ impl Layout {
                     .flatten()
                     .flat_map(Labels::keys)
                     .chain(titles.iter().flatten())
+                    .chain(sides.iter().flatten())
                     .chain(&title)
                     .chain(&zero)
                     .chain(extra)
@@ -219,13 +229,16 @@ impl Layout {
             }
             let titled: Vec<Reach> = reaches
                 .iter()
-                .zip(&titles)
+                .zip(titles.iter().zip(&sides))
                 .zip(headings(panels, &axes, text, theme))
-                .map(|(((reach, _), title), heading)| {
+                .map(|(((reach, _), (title, side)), heading)| {
                     let mut reach = *reach;
                     if let Some(s) = title.as_ref().and_then(|key| get(text, key)) {
                         let above = reach.top + theme.title_pad() + ink(s);
                         reach.top = above.max(heading + s.get_last() + s.get_ascent());
+                    }
+                    if let Some(s) = side.as_ref().and_then(|key| get(text, key)) {
+                        reach.right += theme.title_pad() + ink(s);
                     }
                     reach
                 })
@@ -249,11 +262,11 @@ impl Layout {
         let mut panels: Vec<Laid> = panels
             .iter()
             .zip(axes)
-            .zip(titles.into_iter().zip(headings))
+            .zip(titles.into_iter().zip(headings).zip(sides))
             .zip(reaches.iter().zip(&areas))
             .zip(insets)
             .map(
-                |((((p, axes), (title, heading)), ((_, above), area)), insets)| {
+                |((((p, axes), ((title, heading), side)), ((reach, above), area)), insets)| {
                     let axes = p
                         .axes()
                         .iter()
@@ -289,11 +302,13 @@ impl Layout {
                         axes,
                         title,
                         heading,
+                        side: side.map(|key| (key, reach.right + theme.title_pad())),
                         insets,
                     }
                 },
             )
             .collect();
+        share(figure.panels(), &mut panels, &areas);
         keep(&mut panels, &areas);
         Layout {
             areas,
@@ -375,6 +390,63 @@ fn headings(panels: &[Panel<'_>], axes: &Axes, text: &text::Cache, theme: &Theme
         .iter()
         .map(|p| tops[row(p)] + theme.title_pad() + descender)
         .collect()
+}
+
+/// Where axes join their titles: their handle, side and grid line.
+type Line = (usize, Orient, usize);
+
+/// Joins the titles of the axes that share them (`Axis::share_label`): of
+/// the shown, titled axes on one handle and side whose panels' cells end on
+/// one grid line, the first draws its title centered on their plot areas
+/// together, and the others keep its room and draw none.
+fn share(panels: &[Panel<'_>], laid: &mut [Laid], areas: &[Rect]) {
+    let mut runs: Vec<(Line, Vec<(usize, usize)>)> = Vec::new();
+    for (i, panel) in panels.iter().enumerate() {
+        for (j, a) in panel.axes().iter().enumerate() {
+            let placed = &laid[i].axes[j];
+            if !a.shares_label() || !placed.plan.shown || placed.labels.title().is_none() {
+                continue;
+            }
+            let (rows, cols) = (panel.cell().rows(), panel.cell().cols());
+            let line = match a.orient() {
+                Orient::Top => rows.start,
+                Orient::Bottom => rows.end,
+                Orient::Left => cols.start,
+                Orient::Right => cols.end,
+            };
+            let key = (a.handle(), a.orient(), line);
+            match runs.iter_mut().find(|(k, _)| *k == key) {
+                Some((_, run)) => run.push((i, j)),
+                None => runs.push((key, vec![(i, j)])),
+            }
+        }
+    }
+    for ((_, orient, _), run) in runs {
+        let ends = |&(i, _): &(usize, usize)| {
+            let area: Rect = areas[i];
+            if axis::across(orient) {
+                [area.x0, area.x1]
+            } else {
+                [area.y0, area.y1]
+            }
+        };
+        let low = run
+            .iter()
+            .map(ends)
+            .map(|[a, _]| a)
+            .fold(f64::INFINITY, f64::min);
+        let high = run
+            .iter()
+            .map(ends)
+            .map(|[_, b]| b)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let (first, rest) = run.split_first().expect("invariant: a run has an axis");
+        let [start, _] = ends(first);
+        laid[first.0].axes[first.1].span = Some([low - start, high - start]);
+        for &(i, j) in rest {
+            laid[i].axes[j].labels.untitle();
+        }
+    }
 }
 
 /// Runs the collision passes over the tick labels of `panels`, laid out in

@@ -1,6 +1,7 @@
 //! Turning a resolved figure into a drawing list, one part per element.
 
 use std::cell::RefCell;
+use std::f64::consts::FRAC_PI_2;
 
 use kurbo::{Affine, BezPath, Point, Rect, Shape};
 use rustd3_core::color::Rgb;
@@ -25,9 +26,9 @@ impl Figure<'_> {
     /// background, its grid lines (in styles with a grid), its marks in
     /// insertion order inside one group translated to the plot area and
     /// clipped to it, its inset legends, its border, its axes (each its
-    /// line, then its ticks and labels) and its title. Last come the figure
-    /// title, centered on the plot areas' extent, and the legends in figure
-    /// slots. Marks thin through `frame`.
+    /// line, then its ticks and labels), its title and its row title. Last
+    /// come the figure title, centered on the plot areas' extent, and the
+    /// legends in figure slots. Marks thin through `frame`.
     pub(super) fn decorate(
         &self,
         resolved: &Resolved,
@@ -103,6 +104,19 @@ impl Figure<'_> {
                 };
                 part(list, part::id(Role::Heading, i, 0), |list| {
                     title.place(list, at, anchor, 0.0);
+                });
+            }
+            if let Some((key, beyond)) = &laid.side
+                && let Some(title) = shaped(text, Some(key))
+            {
+                // Turned a quarter clockwise, its foot toward the plot area.
+                let at = Point::new(area.x1 + beyond, area.center().y);
+                let anchor = Anchor {
+                    h: anchor::Horizontal::Middle,
+                    v: anchor::Vertical::Bottom,
+                };
+                part(list, part::id(Role::Heading, i, 1), |list| {
+                    title.place(list, at, anchor, FRAC_PI_2);
                 });
             }
         }

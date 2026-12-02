@@ -39,6 +39,11 @@ pub(crate) trait Draw<'a>: 'a {
         false
     }
 
+    /// Whether `.share_label(true)` draws one title for its row or column.
+    fn shares_label(&self) -> bool {
+        false
+    }
+
     /// Moves its handles to the table of the figure taking its panel in.
     fn remap(&mut self, _to: &Remap<'_>) {}
 
@@ -152,6 +157,10 @@ where
 
     fn keeps_label(&self) -> bool {
         self.keep_label
+    }
+
+    fn shares_label(&self) -> bool {
+        self.share_label
     }
 
     fn remap(&mut self, to: &Remap<'_>) {

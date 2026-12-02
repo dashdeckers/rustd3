@@ -167,7 +167,7 @@ pub enum Issue {
 pub enum Element {
     /// An axis title, longer than its axis.
     AxisTitle,
-    /// A panel title, wider than its plot area.
+    /// A panel title wider than its plot area, or a row title taller.
     PanelTitle,
     /// The figure title, wider than the canvas inside its padding.
     FigureTitle,

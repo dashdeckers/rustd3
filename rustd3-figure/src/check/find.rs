@@ -236,12 +236,15 @@ fn overflow(figure: &Figure<'_>, resolved: &Resolved, text: &text::Cache) -> Vec
         if let Some(width) = width(text, laid.title.as_ref()) {
             over(Element::PanelTitle, Some(i), width, area.width());
         }
+        if let Some(width) = width(text, laid.side.as_ref().map(|(key, _)| key)) {
+            over(Element::PanelTitle, Some(i), width, area.height());
+        }
         for placed in laid.axes.iter().filter(|a| a.plan.shown) {
             if let Some(width) = width(text, placed.labels.title()) {
-                let length = if axis::across(placed.labels.orient()) {
-                    area.width()
-                } else {
-                    area.height()
+                let length = match placed.span {
+                    Some([a, b]) => b - a,
+                    None if axis::across(placed.labels.orient()) => area.width(),
+                    None => area.height(),
                 };
                 over(Element::AxisTitle, Some(i), width, length);
             }

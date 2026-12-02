@@ -112,6 +112,7 @@ pub struct Axis<'a, S: Kind> {
     outward: Option<f64>,
     labels: Option<bool>,
     keep_label: bool,
+    share_label: bool,
     offset: bool,
     minor: bool,
     rotate: f64,
@@ -138,6 +139,7 @@ impl<S: Kind> Clone for Axis<'_, S> {
             outward: self.outward,
             labels: self.labels,
             keep_label: self.keep_label,
+            share_label: self.share_label,
             offset: self.offset,
             minor: self.minor,
             rotate: self.rotate,
@@ -328,6 +330,33 @@ impl<'a, S: Kind> Axis<'a, S> {
         }
     }
 
+    /// Draws one title for the axes on this handle and side whose panels
+    /// end on one grid line (a row's bottom, a column's left), centered on
+    /// their plot areas together, as matplotlib's `supxlabel` and
+    /// `supylabel` do for a grid. Each axis keeps its title's room. Off by
+    /// default, when each titled axis draws its own.
+    ///
+    /// ```
+    /// use rustd3_core::scale;
+    /// use rustd3_figure::{Figure, axis};
+    ///
+    /// let mut fig = Figure::new();
+    /// let (x, y) = (fig.fit(scale::linear()), fig.fit(scale::linear()));
+    /// for row in 0..3 {
+    ///     // One "amplitude" beside the column, "order" under it.
+    ///     fig.panel(row, 0)
+    ///         .axis(axis::bottom(x).label("order").share_label(true))
+    ///         .axis(axis::left(y).label("amplitude").share_label(true));
+    /// }
+    /// ```
+    #[must_use]
+    pub fn share_label(self, yes: bool) -> Self {
+        Axis {
+            share_label: yes,
+            ..self
+        }
+    }
+
     /// With or without offset and multiplier notation, on by default, as in
     /// matplotlib's `ScalarFormatter`. It applies to a continuous axis whose
     /// ticks lie evenly on d3's grid. When the domain `[a, b]` sits more
@@ -476,6 +505,7 @@ fn new<'a, S: Kind>(orient: Orient, h: ScaleRef<S>) -> Axis<'a, S> {
         outward: None,
         labels: None,
         keep_label: false,
+        share_label: false,
         offset: true,
         minor: false,
         rotate: 0.0,

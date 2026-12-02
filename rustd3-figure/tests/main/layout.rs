@@ -6,6 +6,7 @@ use rustd3_core::color::Rgb;
 use rustd3_core::locale::Locale;
 use rustd3_core::scale::{self, Linear, Ticks};
 use rustd3_figure::axis::Axis;
+use rustd3_figure::check::{Element, Issue};
 use rustd3_figure::kurbo::{Rect, Size};
 use rustd3_figure::layout::{Cell, Grid, em, px};
 use rustd3_figure::list::{Command, List, part};
@@ -1389,6 +1390,109 @@ fn the_axis_room_lays_every_target_out_alike() {
     assert!(near(&lefts(Some(0.0)), by_target[2]));
     assert_eq!(lefts(Some(f64::NAN)), by_target);
     assert_eq!(lefts(Some(-1.0)), by_target);
+}
+
+/// The transforms of the glyph runs of `text` in `list`, in order.
+fn runs_of(list: &List, text: &str) -> Vec<rustd3_figure::kurbo::Affine> {
+    list.commands
+        .iter()
+        .filter_map(|c| {
+            if let Command::Glyphs(run) = c
+                && &*run.text == text
+            {
+                Some(run.transform)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn shared_labels_are_drawn_once_centered_on_their_row_or_column() {
+    let size = Size::new(960.0, 640.0);
+    let (time, level) = ("time since the start of the test run [s]", "level");
+    let grid = |share: bool| {
+        let mut fig = Figure::new();
+        let x = fig.scale(scale::linear().domain([0.0, 10.0]));
+        let y = fig.scale(scale::linear().domain([0.0, 1.0]));
+        for (r, c) in [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)] {
+            fig.panel(r, c)
+                .axis(axis::bottom(x).label(time).share_label(share))
+                .axis(axis::left(y).label(level).share_label(share));
+        }
+        fig
+    };
+    let (alone, shared) = (grid(false), grid(true));
+    let areas = resolve_at(&shared, size).get_plot_areas().to_vec();
+    assert_eq!(areas, resolve_at(&alone, size).get_plot_areas());
+    let list = shared.draw_with(&mut cache(), size, Target::Vector, &Held::default());
+    let (wide, _) = measure(time, 16.0);
+    let [under] = runs_of(&list, time)[..] else {
+        panic!("one title under the bottom row");
+    };
+    let row = areas[3].union(areas[5]);
+    assert!((under.translation().x + wide / 2.0 - row.center().x).abs() < 1e-9);
+    let (tall, _) = measure(level, 16.0);
+    let [beside] = runs_of(&list, level)[..] else {
+        panic!("one title beside the left column");
+    };
+    // Turned counter-clockwise, it runs up from its origin.
+    let column = areas[0].union(areas[3]);
+    assert!((beside.translation().y - tall / 2.0 - column.center().y).abs() < 1e-9);
+    // Each panel is narrower than the title, the row is not.
+    assert!(wide > areas[3].width() && wide < row.width(), "{wide}");
+    let overflows = |fig: &Figure<'_>| {
+        fig.check(size)
+            .into_iter()
+            .filter(|i| {
+                matches!(
+                    i,
+                    Issue::Overflow {
+                        what: Element::AxisTitle,
+                        ..
+                    }
+                )
+            })
+            .count()
+    };
+    assert_eq!((overflows(&alone), overflows(&shared)), (3, 0));
+    let unshared = alone.draw_with(&mut cache(), size, Target::Vector, &Held::default());
+    assert_eq!(runs_of(&unshared, level).len(), 2);
+}
+
+#[test]
+fn a_row_title_stands_turned_right_of_its_panel_centered_on_it() {
+    let size = Size::new(640.0, 480.0);
+    let titled = |title: Option<&'static str>| {
+        let (mut fig, ..) = one_panel(|p, x, y| {
+            p.axis(axis::bottom(x)).axis(axis::left(y));
+        });
+        if let Some(title) = title {
+            fig.panel(0, 0).row_title(title);
+        }
+        fig
+    };
+    let wheel = "wheel = FL";
+    let fig = titled(Some(wheel));
+    let area = resolve_at(&fig, size).get_plot_areas()[0];
+    let bare = resolve_at(&titled(None), size).get_plot_areas()[0];
+    let (wide, high) = measure(wheel, 16.0);
+    assert!(
+        (bare.x1 - area.x1 - (8.0 + high)).abs() < 1e-9,
+        "{area:?} {bare:?}"
+    );
+    let list = fig.draw_with(&mut cache(), size, Target::Vector, &Held::default());
+    let [run] = runs_of(&list, wheel)[..] else {
+        panic!("one row title");
+    };
+    // A quarter turn clockwise: it runs down from its origin, right of the
+    // plot area's edge and the tick labels' overhang.
+    let [a, b, ..] = run.as_coeffs();
+    assert!(a.abs() < 1e-9 && (b - 1.0).abs() < 1e-9, "{run:?}");
+    assert!((run.translation().y + wide / 2.0 - area.center().y).abs() < 1e-9);
+    assert!(run.translation().x > area.x1 + 8.0, "{run:?} {area:?}");
+    assert_eq!(fig.check(size), []);
 }
 
 #[test]

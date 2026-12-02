@@ -13,7 +13,7 @@ use crate::text::Text;
 use crate::{brush, figure};
 
 /// One plot area in a grid cell, with its marks, axes, inset legends,
-/// title, border, brush, and the handles that gestures over it rescale.
+/// titles, border, brush, and the handles that gestures over it rescale.
 /// Marks, axes and legends refer to the figure's scales only through
 /// handles.
 pub struct Panel<'a> {
@@ -23,6 +23,8 @@ pub struct Panel<'a> {
     axes: Vec<Box<dyn axis::Draw<'a>>>,
     insets: Vec<(Inset, legend::Stored<'a>)>,
     title: Option<Text>,
+    /// The title right of the plot area, a row's label.
+    side: Option<Text>,
     border: Option<Rgb>,
     /// The handles zoomed along x, then along y, each once.
     zooms: [Vec<ScaleRef<()>>; 2],
@@ -48,6 +50,7 @@ impl<'a> Panel<'a> {
             axes: Vec::new(),
             insets: Vec::new(),
             title: None,
+            side: None,
             border: None,
             zooms: [Vec::new(), Vec::new()],
             brush: None,
@@ -98,6 +101,24 @@ impl<'a> Panel<'a> {
     /// lines take room above.
     pub fn title(&mut self, t: impl Into<Text>) -> &mut Self {
         self.title = Some(t.into());
+        self
+    }
+
+    /// A title right of the plot area and its right axes, turned to read
+    /// top to bottom and centered on it: the label of a row of facets, set
+    /// on the row's last panel, as seaborn's margin titles.
+    ///
+    /// ```
+    /// use rustd3_figure::Figure;
+    ///
+    /// let mut fig = Figure::new();
+    /// for (row, wheel) in ["FL", "RR"].into_iter().enumerate() {
+    ///     fig.panel(row, 0);
+    ///     fig.panel(row, 1).row_title(format!("wheel = {wheel}"));
+    /// }
+    /// ```
+    pub fn row_title(&mut self, t: impl Into<Text>) -> &mut Self {
+        self.side = Some(t.into());
         self
     }
 
@@ -241,6 +262,11 @@ impl<'a> Panel<'a> {
     /// The title.
     pub(crate) fn heading(&self) -> Option<&Text> {
         self.title.as_ref()
+    }
+
+    /// The row title.
+    pub(crate) fn side(&self) -> Option<&Text> {
+        self.side.as_ref()
     }
 
     /// The border's color.
