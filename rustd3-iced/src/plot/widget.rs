@@ -215,6 +215,11 @@ impl<'a, Message> Plot<'a, Message> {
     /// default, and the widget compares each value with the last one it
     /// rendered.
     ///
+    /// A lent figure (`Plot::new(&figure)`) of the id the widget last
+    /// showed is not resolved again when the view is rebuilt. An app that
+    /// changes a lent figure in place, which keeps its id, bumps the
+    /// revision with each change.
+    ///
     /// ```no_run
     /// # mod rustd3 { pub use rustd3_figure as figure; }
     /// use rustd3::figure::Figure;
@@ -591,10 +596,10 @@ where
     }
 
     fn diff(&mut self, tree: &mut Tree) {
-        // iced rebuilds the view, and so the figure, on every message.
+        // iced rebuilds the view, and so a figure moved in, on every message.
         let state = tree.state.downcast_mut::<State>();
-        state.rebuilt();
-        state.given(self.figure.with(|figure| figure.get_id()));
+        let lent = matches!(self.figure, Source::Borrowed(_));
+        state.given(self.figure.with(|figure| figure.get_id()), lent);
     }
 
     fn layout(&mut self, tree: &mut Tree, _renderer: &Renderer, limits: &layout::Limits) {

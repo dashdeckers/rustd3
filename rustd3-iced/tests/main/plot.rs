@@ -177,6 +177,48 @@ fn a_figure_shown_twice_from_one_borrow_draws_as_one_moved_in() {
     }
 }
 
+/// A plot that lends `fig` at `revision`, inline at 2, its stages sent to
+/// `tx`.
+fn lent<'a>(fig: &'a Figure<'static>, revision: u64, tx: &mpsc::Sender<Sample>) -> Plot<'a, ()> {
+    Plot::new(fig)
+        .scale_factor(2.0)
+        .render(Render::Inline)
+        .revision(revision)
+        .probe(Probe::new(clock, tx.clone()))
+}
+
+#[test]
+fn a_lent_figure_resolves_again_only_for_a_new_id_or_revision() {
+    let (kept, other) = (figure(), figure());
+    let (tx, rx) = mpsc::channel();
+    let Some(mut harness) = Harness::new(lent(&kept, 0, &tx), SIZE, 2.0) else {
+        return;
+    };
+    let mut t = headless::epoch();
+    let mut resolves = |harness: &mut Harness<'_, ()>| {
+        t += Duration::from_millis(16);
+        let _ = harness.frame(t);
+        rx.try_iter()
+            .filter(|s| {
+                matches!(
+                    s,
+                    Sample::Stage {
+                        stage: probe::Stage::Resolve,
+                        ..
+                    }
+                )
+            })
+            .count()
+    };
+    assert_eq!(resolves(&mut harness), 1, "the first frame");
+    harness.rebuild(lent(&kept, 0, &tx));
+    assert_eq!(resolves(&mut harness), 0, "the same figure lent again");
+    harness.rebuild(lent(&kept, 1, &tx));
+    assert_eq!(resolves(&mut harness), 1, "a new revision");
+    harness.rebuild(lent(&other, 1, &tx));
+    assert_eq!(resolves(&mut harness), 1, "a figure of another id");
+}
+
 /// [`figure`] in a pure red ink: axes, labels and the overlay.
 fn red() -> Figure<'static> {
     let mut fig = figure();

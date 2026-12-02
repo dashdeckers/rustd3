@@ -129,6 +129,8 @@ pub(crate) struct State {
     resets: Vec<Key>,
     /// The `Plot::revision` the slots were last planned at.
     revision: u64,
+    /// The id of the figure last given.
+    figure: Option<Id>,
     /// The panic a refresh caught, until a figure of another id comes.
     fault: Option<Fault>,
 }
@@ -200,6 +202,7 @@ impl Default for State {
             modifiers: Modifiers::NONE,
             resets: Vec::new(),
             revision: 0,
+            figure: None,
             fault: None,
         }
     }
@@ -212,9 +215,16 @@ impl State {
         self.stale = true;
     }
 
-    /// Records that the widget now shows figure `figure`: a fault of
-    /// another figure ends, and the next refresh starts from a fresh state.
-    pub(crate) fn given(&mut self, figure: Id) {
+    /// Records that a new view gave the widget figure `figure`, which
+    /// marks the list for rebuilding unless the figure is `lent` and of
+    /// the id last given: an app changes a lent figure in place only with
+    /// a new `Plot::revision`. A fault of another figure ends, and the
+    /// next refresh starts from a fresh state.
+    pub(crate) fn given(&mut self, figure: Id, lent: bool) {
+        if !lent || self.figure != Some(figure) {
+            self.rebuilt();
+        }
+        self.figure = Some(figure);
         if self
             .fault
             .as_ref()

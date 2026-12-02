@@ -215,6 +215,10 @@ The first release.
 - `Plot::new` takes a `&Figure<'static>` as well as a `Figure`
   (`plot::Source`): an app that keeps a figure shows it at every redraw
   without building it again.
+- A lent figure of the id the plot last showed is not resolved or drawn
+  again when the view is rebuilt, so a host that rebuilds its view on
+  every message pays nothing per plot. An app that changes a lent figure
+  in place, which keeps its id, bumps `Plot::revision`.
 - `font` (`fonts` feature): `SANS`, `SANS_BOLD`, `MONO` and `MONO_BOLD` as
   iced fonts, and `all()`, the bundled faces for `application(…).fonts(…)`,
   so an app's own text is set in the faces of its plots.
