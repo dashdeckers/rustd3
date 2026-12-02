@@ -226,14 +226,15 @@ impl Brush {
     /// The selection spans the plot area (its full height for an x brush,
     /// its full width for a y brush). It is filled with `ink` at 10% and
     /// outlined one device px wide at 40%, in a layer clipped to the plot
-    /// area. Its edges are rounded to device px. The outline's sides and
-    /// the fill are quads that do not overlap, so both renderers composite
-    /// each pixel once.
+    /// area and `viewport`. Its edges are rounded to device px. The
+    /// outline's sides and the fill are quads that do not overlap, so both
+    /// renderers composite each pixel once.
     pub(crate) fn draw<Renderer>(
         &self,
         renderer: &mut Renderer,
         origin: [i32; 2],
         factor: f32,
+        viewport: Rectangle,
         ink: Rgb,
     ) where
         Renderer: renderer::Renderer,
@@ -291,7 +292,10 @@ impl Brush {
                 quads.push(([x0 + 1, y0 + 1, x1 - 1, y1 - 1], fill));
             }
         }
-        renderer.with_layer(rect(area), |renderer| {
+        let Some(clip) = rect(area).intersection(&viewport) else {
+            return;
+        };
+        renderer.with_layer(clip, |renderer| {
             for (bounds, color) in quads {
                 let quad = Quad {
                     bounds: rect(bounds),

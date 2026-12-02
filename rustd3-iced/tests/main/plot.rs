@@ -487,6 +487,54 @@ fn the_ring_around_a_corner_point_stays_inside_the_plot_area() {
     }
 }
 
+#[test]
+fn a_plot_a_scrollable_cuts_draws_nothing_outside_it() {
+    // A scrollable anchored at its bottom, under a band of space, shows the
+    // plot's lower half. The upper half, the crosshair's column included,
+    // lies over the band, which stays blank.
+    let k = 2.0;
+    let band = 80.0;
+    let hidden = SIZE.height / 2.0;
+    let plot = Plot::<()>::new(red())
+        .width(SIZE.width)
+        .height(SIZE.height)
+        .scale_factor(k)
+        .render(Render::Inline);
+    let view = iced::widget::column![
+        iced::widget::space().height(band),
+        iced::widget::scrollable(plot)
+            .height(hidden)
+            .anchor_bottom(),
+    ];
+    let Some(mut harness) = Harness::new(view, SIZE, k) else {
+        return;
+    };
+    let backend = harness.backend();
+    let t = headless::epoch();
+    let _ = harness.frame(t);
+    // Over panel 1's plot area, halfway down the part that shows.
+    let [x0, _, x1, y1] = plot_area(&red(), k, 1);
+    let at = Point::new(
+        (x0 + x1) as f32 / 2.0 / k,
+        band + (y1 as f32 / k - hidden) / 2.0,
+    );
+    harness.point_at(at);
+    harness.events(&[Event::Mouse(mouse::Event::CursorMoved { position: at })]);
+    let shot = harness.frame(t + Duration::from_millis(16));
+    let blank = |y: u32| (0..shot.width).all(|x| shot.pixel(x, y) == [255; 4]);
+    let rows = (band * k) as u32;
+    let drawn: Vec<u32> = (0..rows).filter(|&y| !blank(y)).collect();
+    println!(
+        "a plot a scrollable cuts, {backend}: {} of {rows} rows above it drawn",
+        drawn.len()
+    );
+    assert!(drawn.is_empty(), "{backend}: rows {drawn:?}");
+    assert!(
+        (rows..shot.height).any(|y| !blank(y)),
+        "{backend}: the plot shows"
+    );
+}
+
 /// The clock a test's probe times stages with.
 #[expect(clippy::disallowed_methods, reason = "test clock")]
 fn clock() -> Instant {
@@ -1324,9 +1372,11 @@ where
 
         let transformation = iced::Transformation::translate(self.offset.x, self.offset.y)
             * iced::Transformation::scale(self.scale);
+        // The viewport in the content's own units, as a scrollable passes it.
+        let viewport = *viewport * transformation.inverse();
         renderer.with_transformation(transformation, |renderer| {
             self.content
-                .draw(tree, renderer, theme, style, layout, cursor, viewport);
+                .draw(tree, renderer, theme, style, layout, cursor, &viewport);
         });
     }
 }

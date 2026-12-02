@@ -1933,7 +1933,10 @@ impl State {
         }))
     }
 
-    /// Draws the widget laid out at `bounds`.
+    /// Draws the widget laid out at `bounds`, clipped to `viewport`.
+    ///
+    /// A layer's bounds replace the host's clip, so every layer the widget
+    /// opens is cut to the viewport, and nothing is drawn outside it.
     ///
     /// Every image of a gutter run is drawn over the images an earlier
     /// layout left, with the theme background where a run has none. Each
@@ -1945,9 +1948,16 @@ impl State {
     /// gutter images show, the images are drawn in one layer over the
     /// widget. That layer's bounds alternate between frames by half a
     /// logical px, so that iced's software renderer damages the widget as
-    /// one rect.
-    pub(crate) fn draw<Renderer>(&self, renderer: &mut Renderer, bounds: Rectangle, theme: &Theme)
-    where
+    /// one rect. They alternate only on the sides the viewport does not
+    /// cut, so a widget the viewport cuts on every side damages image by
+    /// image.
+    pub(crate) fn draw<Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        bounds: Rectangle,
+        viewport: Rectangle,
+        theme: &Theme,
+    ) where
         Renderer: image::Renderer<Handle = image::Handle>,
     {
         let Some(factor) = self.factor else {
@@ -1973,6 +1983,9 @@ impl State {
         let grown = moving && !self.grown.get();
         self.grown.set(grown);
         let layer = if grown { bounds.expand(0.5) } else { bounds };
+        let Some(layer) = visible(layer, bounds, viewport) else {
+            return;
+        };
         renderer.with_layer(layer, |renderer| {
             for run in &self.gutters {
                 run.slot().fill(renderer, origin, factor, background);
@@ -1988,9 +2001,10 @@ impl State {
             }
         });
         for brush in &self.brushes {
-            brush.draw(renderer, origin, factor, theme.get_ink());
+            brush.draw(renderer, origin, factor, viewport, theme.get_ink());
         }
-        self.overlay.draw(renderer, origin, factor, theme.get_ink());
+        self.overlay
+            .draw(renderer, origin, factor, viewport, theme.get_ink());
     }
 
     /// The cursor over a widget laid out at `bounds`, with the pointer at
@@ -2168,6 +2182,27 @@ fn device(area: kurbo::Rect, k: f64) -> [i32; 4] {
 /// every cell on whole device pixels.
 fn origin(bounds: Rectangle, factor: f32) -> [i32; 2] {
     [bounds.x, bounds.y].map(|v| (v * factor).round() as i32)
+}
+
+/// `layer`, a layer around `bounds`, cut to the viewport on each side where
+/// the viewport cuts `bounds`; `None` when no part of `bounds` shows. Past
+/// a side the viewport does not cut, the widget draws nothing, so the layer
+/// keeps its own edge there.
+fn visible(layer: Rectangle, bounds: Rectangle, viewport: Rectangle) -> Option<Rectangle> {
+    let edges = |r: Rectangle| [r.x, r.y, r.x + r.width, r.y + r.height];
+    let ([l0, t0, r0, b0], [l1, t1, r1, b1], [l2, t2, r2, b2]) =
+        (edges(layer), edges(bounds), edges(viewport));
+    if l2 >= r1 || r2 <= l1 || t2 >= b1 || b2 <= t1 {
+        return None;
+    }
+    let x0 = if l2 > l1 { l2 } else { l0 };
+    let y0 = if t2 > t1 { t2 } else { t0 };
+    let x1 = if r2 < r1 { r2 } else { r0 };
+    let y1 = if b2 < b1 { b2 } else { b0 };
+    Some(Rectangle::new(
+        Point::new(x0, y0),
+        Size::new(x1 - x0, y1 - y0),
+    ))
 }
 
 /// A figure cache over the bundled fonts.
@@ -2924,5 +2959,25 @@ mod tests {
         let mut state = state(0.0, 480.0);
         assert_eq!(refresh(&mut state, &fixture::grid(), 1.0), 0);
         assert!(state.cells.is_empty() && state.gutters.is_empty());
+    }
+
+    #[test]
+    fn the_layer_is_cut_only_where_the_viewport_cuts_the_widget() {
+        let rect = |x, y, w, h| Rectangle::new(Point::new(x, y), Size::new(w, h));
+        let bounds = rect(0.0, 0.0, 100.0, 50.0);
+        let grown = bounds.expand(0.5);
+        // A viewport that is the widget keeps the grown layer whole.
+        assert_eq!(super::visible(grown, bounds, bounds), Some(grown));
+        // One that cuts the left half cuts the layer there alone.
+        let right = rect(50.0, -10.0, 100.0, 100.0);
+        assert_eq!(
+            super::visible(grown, bounds, right),
+            Some(rect(50.0, -0.5, 50.5, 51.0))
+        );
+        // One beside the widget shows nothing of it.
+        assert_eq!(
+            super::visible(grown, bounds, rect(100.0, 0.0, 10.0, 50.0)),
+            None
+        );
     }
 }

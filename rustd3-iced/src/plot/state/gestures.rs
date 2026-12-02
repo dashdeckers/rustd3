@@ -429,7 +429,7 @@ fn a_gesture_draws_in_one_layer_that_changes_and_no_preview_outside_the_area() {
     let theme = rustd3_figure::Theme::default();
     let draw = |state: &State| {
         let mut recorder = Recorder::gpu();
-        state.draw(&mut recorder, bounds, &theme);
+        state.draw(&mut recorder, bounds, bounds, &theme);
         recorder
     };
     let idle = [draw(&state), draw(&state)];
@@ -793,7 +793,7 @@ fn the_first_draw_of_a_gesture_damages_the_widget_whole() {
     let theme = rustd3_figure::Theme::default();
     let layers = |state: &State| {
         let mut recorder = Recorder::default();
-        state.draw(&mut recorder, bounds, &theme);
+        state.draw(&mut recorder, bounds, bounds, &theme);
         recorder.layers()
     };
     for idle in 1..=4 {
@@ -892,7 +892,7 @@ fn the_layout_settling_after_a_zoom_leaves_no_slot_blank() {
     let theme = rustd3_figure::Theme::default();
     let layers = |state: &State| {
         let mut recorder = Recorder::default();
-        state.draw(&mut recorder, bounds, &theme);
+        state.draw(&mut recorder, bounds, bounds, &theme);
         recorder.layers()
     };
     assert_ne!(layers(&state), layers(&state), "the old layout shows");

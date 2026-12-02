@@ -192,6 +192,11 @@ The first release.
   with a crosshair and highlight, one-dimensional brushing; cached tiles
   that pans move by whole device pixels, a render pool and a cost model
   fitted on the machine it runs on.
+- The `Plot` widget draws only inside the viewport its host gives it: a
+  plot that a scrollable or a pan-and-zoom canvas cuts no longer draws its
+  images, crosshair or brush over what lies beside them. Each layer it
+  opens is cut to the viewport, since a layer's bounds replace the host's
+  clip.
 - `Plot::on_readout(f)` reports, whenever the pointer moves inside a plot
   area, every line of that panel at the pointer's x: its data x and y in
   the zoomed view, legend label and color (`hit::Readout`); `None` once

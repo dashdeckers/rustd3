@@ -58,14 +58,15 @@ impl Overlay {
     }
 
     /// Draws the crosshair and the ring in a layer clipped to the hovered
-    /// plot area, for a widget whose device origin is `origin`. The
-    /// crosshair is two quads one device px wide in `ink` at 40%, and the
-    /// ring is a 1.5 px border of radius 4 in `ink`.
+    /// plot area and `viewport`, for a widget whose device origin is
+    /// `origin`. The crosshair is two quads one device px wide in `ink` at
+    /// 40%, and the ring is a 1.5 px border of radius 4 in `ink`.
     pub(crate) fn draw<Renderer>(
         &self,
         renderer: &mut Renderer,
         origin: [i32; 2],
         factor: f32,
+        viewport: Rectangle,
         ink: Rgb,
     ) where
         Renderer: renderer::Renderer,
@@ -86,8 +87,11 @@ impl Overlay {
             logical(x0 as f32, y0 as f32),
             Size::new((x1 - x0) as f32 / factor, (y1 - y0) as f32 / factor),
         );
+        let Some(clip) = area.intersection(&viewport) else {
+            return;
+        };
         let ink = color(ink);
-        renderer.with_layer(area, |renderer| {
+        renderer.with_layer(clip, |renderer| {
             if let Some(at) = self.cursor {
                 let line = Color {
                     a: ink.a * CROSSHAIR_ALPHA,

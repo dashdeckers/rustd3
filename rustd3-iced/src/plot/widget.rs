@@ -151,8 +151,9 @@ impl<'a, Message> Plot<'a, Message> {
     /// A widget cannot see the transformation it is drawn under: it
     /// renders before the draw, and only wgpu reports one. A host that
     /// draws its content inside `Renderer::with_transformation`, such as a
-    /// pan-and-zoom surface, passes the scale here. The widget's layout
-    /// and the cursor it is given stay in its own logical units.
+    /// pan-and-zoom surface, passes the scale here. The widget's layout,
+    /// the cursor it is given and the viewport it is drawn in stay in its
+    /// own logical units, and it draws nothing outside that viewport.
     ///
     /// The host's translation has to be a whole number of device pixels.
     /// At any other the software renderer resamples the images, which
@@ -760,13 +761,13 @@ where
         style: &renderer::Style,
         layout: Layout,
         _cursor: mouse::Cursor,
-        _viewport: &Rectangle,
+        viewport: &Rectangle,
     ) {
         let state = tree.state.downcast_ref::<State>();
         match state.get_fault() {
             Some(fault) => fault.draw(renderer, layout.bounds(), style.text_color),
             None => self.figure.with(|figure| {
-                state.draw(renderer, layout.bounds(), figure.get_theme());
+                state.draw(renderer, layout.bounds(), *viewport, figure.get_theme());
             }),
         }
     }
