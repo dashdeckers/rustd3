@@ -700,6 +700,51 @@ fn drag_pans_every_handle_the_panel_zooms() {
 }
 
 #[test]
+fn a_drag_inside_a_scrollable_follows_the_cursor() {
+    // The scrollable, anchored at its bottom, shows the plot's lower half
+    // and passes the plot the cursor moved down by the hidden half. The
+    // events keep the window's coordinates.
+    let k = 1.0;
+    let app = Controlled::new(k, true);
+    let area = areas(&figure(app.x, app.y).0, k)[0];
+    let hidden = SIZE.height / 2.0;
+    let plot = app.view().width(SIZE.width).height(SIZE.height);
+    let view = iced::widget::scrollable(plot)
+        .height(hidden)
+        .anchor_bottom();
+    let Some(mut harness) = Harness::new(view, SIZE, k) else {
+        return;
+    };
+    let backend = harness.backend();
+    let redraw = |t: Instant| Event::Window(iced::window::Event::RedrawRequested(t));
+    let t0 = headless::epoch();
+    let _ = harness.events(&[redraw(t0)]);
+    // Halfway down the part of the plot area that shows, in the window.
+    let shown = (f64::from(hidden), area.y1);
+    let from = Point::new(
+        area.center().x as f32,
+        ((shown.0 + shown.1) / 2.0) as f32 - hidden,
+    );
+    let _ = Step::Press(from).send(&mut harness);
+    let _ = harness.events(&[redraw(t0 + FRAME)]);
+    let _ = Step::Move(Point::new(from.x + 40.0, from.y + 25.0)).send(&mut harness);
+    let _ = harness.events(&[redraw(t0 + FRAME * 2)]);
+    let messages = harness.messages();
+    let dx = 40.0 / area.width() * 100.0;
+    let dy = 25.0 / area.height() * 10.0;
+    println!("drag in a scrollable, {backend}: {messages:?} (shifts {dx}, {dy})");
+    let [Message::X(x), Message::Y(y)] = messages[..] else {
+        panic!("{backend}: {messages:?}");
+    };
+    for (got, want) in x.iter().zip([-dx, 100.0 - dx]) {
+        assert!(close(*got, want, 1e-12), "{backend}: x {x:?}");
+    }
+    for (got, want) in y.iter().zip([dy, 10.0 + dy]) {
+        assert!(close(*got, want, 1e-12), "{backend}: y {y:?}");
+    }
+}
+
+#[test]
 fn pan_survives_batched_updates() {
     let k = 1.0;
     let area = areas(&figure([0.0, 100.0], [0.0, 10.0]).0, k)[0];

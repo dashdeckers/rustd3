@@ -274,6 +274,34 @@ fn a_drag_continues_outside_and_releases_anywhere() {
 }
 
 #[test]
+fn moves_are_where_the_cursor_is_not_where_the_event_says() {
+    // A scrollable or a pan-and-zoom surface translates the cursor it
+    // passes on, and the event keeps the window's coordinates.
+    let mut tracker = Tracker::new();
+    let window = Event::Mouse(mouse::Event::CursorMoved {
+        position: Point::new(5.0, 5.0),
+    });
+    assert_eq!(
+        tracker.translate(&window, BOUNDS, at(30.0, 40.0)),
+        Some(Pointer::Moved { x: 30.0, y: 40.0 })
+    );
+    // A drag follows the cursor under a layer above, which obstructs it.
+    let left = pressed(mouse::Button::Left);
+    assert!(tracker.translate(&left, BOUNDS, at(30.0, 40.0)).is_some());
+    assert_eq!(
+        tracker.translate(&window, BOUNDS, at(-20.0, 40.0).obstruct()),
+        Some(Pointer::Moved { x: -20.0, y: 40.0 })
+    );
+    let up = released(mouse::Button::Left);
+    assert!(tracker.translate(&up, BOUNDS, at(-20.0, 40.0)).is_some());
+    // Without a button, an obstructed cursor has left the area.
+    assert_eq!(
+        tracker.translate(&window, BOUNDS, at(30.0, 40.0).obstruct()),
+        Some(Pointer::Left)
+    );
+}
+
+#[test]
 fn leaving_without_a_button_is_left_once_each_time() {
     let mut tracker = Tracker::new();
     assert_eq!(

@@ -15,12 +15,15 @@ const DOUBLE_CLICK_PX: f64 = 6.0;
 /// Turns iced events into [`Pointer`] input in an area's own coordinates.
 ///
 /// Apps keep one in their `canvas::Program::State` and pass every event
-/// with the program's bounds and cursor to [`translate`](Tracker::translate):
+/// with the program's bounds and cursor to [`translate`](Tracker::translate).
+/// Every position is the cursor's, as the widgets around the area
+/// translated it (a scrollable, a pan-and-zoom surface), never the
+/// event's, which is in the window's coordinates:
 ///
-/// - A move inside the area, or anywhere while a button is held, is
-///   `Moved` relative to the area. Drags continue outside, as d3's window
-///   listeners do. Leaving the area with no button held, or leaving the
-///   window, is `Left`, once.
+/// - A move with the cursor over the area, or anywhere while a button is
+///   held, is `Moved` relative to the area. Drags continue outside, and
+///   under a layer above, as d3's window listeners do. Leaving the area
+///   with no button held, or leaving the window, is `Left`, once.
 /// - A press inside is `Pressed`. The release of the held button,
 ///   anywhere, is `Released`.
 /// - A wheel step inside is `Wheel`. Its delta is negated to the DOM's
@@ -164,7 +167,7 @@ impl Tracker {
         cursor: mouse::Cursor,
     ) -> Option<Pointer> {
         match event {
-            mouse::Event::CursorMoved { position } => self.moved(position, bounds),
+            mouse::Event::CursorMoved { .. } => self.moved(cursor, bounds),
             mouse::Event::CursorLeft => self.leave(),
             mouse::Event::ButtonPressed(pressed) => {
                 let (x, y) = local(cursor.position_in(bounds)?);
@@ -201,14 +204,16 @@ impl Tracker {
     }
 
     /// `Moved` inside the area or during a drag, and `Left` on leaving it.
-    fn moved(&mut self, position: Point, bounds: Rectangle) -> Option<Pointer> {
-        let inside = bounds.contains(position);
-        if inside || self.held.is_some() {
-            self.inside |= inside;
-            let (x, y) = local(Point::new(position.x - bounds.x, position.y - bounds.y));
-            Some(Pointer::Moved { x, y })
-        } else {
-            self.leave()
+    /// A drag follows the cursor under a layer above too.
+    fn moved(&mut self, cursor: mouse::Cursor, bounds: Rectangle) -> Option<Pointer> {
+        let inside = cursor.is_over(bounds);
+        match cursor.observe().position_from(bounds.position()) {
+            Some(at) if inside || self.held.is_some() => {
+                self.inside |= inside;
+                let (x, y) = local(at);
+                Some(Pointer::Moved { x, y })
+            }
+            Some(_) | None => self.leave(),
         }
     }
 

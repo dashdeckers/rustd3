@@ -182,6 +182,11 @@ The first release.
 ### iced (`rustd3-iced`, from git)
 
 - `IcedPath` and `pointer::Tracker` for apps that draw with iced's canvas.
+- `pointer::Tracker` takes a move's position from the cursor it is given,
+  as the widgets around the area translated it, not from the event, which
+  is in the window's coordinates: a drag inside a scrollable or a
+  transformed host follows the pointer. A move with the cursor under a
+  layer above is no longer inside the area; a drag still follows it.
 - The `Plot` widget (`figure` feature): a figure shown as the pixels its
   PNG has; wheel zoom and drag pan per scale handle, live data, hover
   with a crosshair and highlight, one-dimensional brushing; cached tiles
