@@ -83,12 +83,12 @@ pub(crate) struct Reported {
     pub(crate) glyph: Swatch,
     /// The mark's hatch.
     pub(crate) hatch: Option<Hatch>,
-    /// The alpha of the mark's fill.
+    /// The alpha the mark is drawn at.
     pub(crate) alpha: Alpha,
 }
 
-/// How a mark stands in a legend: its swatch, its hatch and its fill's
-/// alpha.
+/// How a mark stands in a legend: its swatch, its hatch and the alpha it
+/// is drawn at.
 pub(crate) type Look<'h> = (Swatch, Option<&'h Hatch>, Alpha);
 
 /// One fitted handle's scale as built, its extent so far and its sticky
@@ -382,7 +382,7 @@ impl Fits {
     }
 
     /// Reports that a mark drawn in palette `palette`'s color for `key`
-    /// stands as `glyph` in a legend, hatched with `hatch` and filled at
+    /// stands as `glyph` in a legend, hatched with `hatch` and drawn at
     /// `alpha`. Legend swatches of that key repeat these.
     pub(crate) fn key(
         &mut self,

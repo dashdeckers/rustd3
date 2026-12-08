@@ -14,7 +14,20 @@ use crate::hit;
 use crate::legend::Swatch;
 use crate::list::{self, Clip, Command, List};
 use crate::mark::color::{Alpha, Color};
-use crate::mark::{Ctx, Error, Mark, Words, admits, at, polygon, reach, runs, told, within};
+use crate::mark::{
+    Ctx,
+    Error,
+    Mark,
+    Words,
+    admits,
+    at,
+    clamped,
+    polygon,
+    reach,
+    runs,
+    told,
+    within,
+};
 use crate::scale::{Kind, Paint, Position, ScaleRef};
 use crate::thin::Thin;
 
@@ -569,11 +582,6 @@ fn sequence(lines: &m4::Lines) -> impl Iterator<Item = Option<usize>> + '_ {
     lines
         .iter()
         .flat_map(|line| line.iter().map(|&i| Some(i)).chain([None]))
-}
-
-/// `a` clamped to [0, 1]; `was` for NaN.
-fn clamped(a: f64, was: f64) -> f64 {
-    if a.is_nan() { was } else { a.clamp(0.0, 1.0) }
 }
 
 /// What a region is filled with: its color, how its opacity follows the

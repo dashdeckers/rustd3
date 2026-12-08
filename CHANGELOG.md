@@ -117,6 +117,12 @@ The first release.
   `axhspan`: a rect whose edges along the other axis are left open. Its
   edges enter the fitting of its own handle alone, as a rule's value does,
   so a shaded window does not move the other axis.
+- `Line::opacity`, `Rect::opacity`, `Rule::opacity` and `Span::opacity`
+  draw the mark at an opacity in [0, 1] times its color's own, palette or
+  fixed, as `Dots::opacity` and `Area::opacity` do (clamped, NaN leaves it
+  as it was): a rule's label with its line, a rect's outline with its
+  fill. Legend lines and squares of the key repeat it, the most opaque
+  when several marks draw the key.
 - `Rule::label_size(px)` sets the size of a rule's label, the tick-label
   size by default.
 - `Theme::font(family)` sets the family of all text, `Theme::mono(family)`

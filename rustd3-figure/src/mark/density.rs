@@ -9,7 +9,7 @@ use crate::hatch::Hatch;
 use crate::legend::Swatch;
 use crate::list::{self, Clip, Command, List};
 use crate::mark::color::{Alpha, Color};
-use crate::mark::{Ctx, Error, Mark, polygon, positive, reach, stroke};
+use crate::mark::{Ctx, Error, Mark, faded, polygon, positive, reach, stroke};
 use crate::scale::{Paint, Position, ScaleRef};
 use crate::stats::Kde;
 
@@ -205,7 +205,7 @@ impl Density {
         let color = self.color.resolve(ctx);
         list.commands.push(Command::Fill {
             path: path.clone(),
-            paint: list::brush(color.with_opacity(color.opacity * FILL)),
+            paint: list::brush(faded(color, FILL)),
         });
         let bounds = path.bounding_box();
         if let Some(hatch) = &self.hatch {

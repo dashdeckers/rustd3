@@ -316,6 +316,51 @@ fn legend_squares_repeat_the_opacity_their_areas_and_ribbons_fill_at() {
 }
 
 #[test]
+fn legend_lines_and_squares_repeat_the_opacity_of_lines_rects_and_spans() {
+    let mut fig = Figure::new();
+    let x = fig.fit(scale::linear());
+    let y = fig.fit(scale::linear());
+    let keys = ["line", "lines", "rect", "span"];
+    let color = fig.scale(scale::ordinal(keys, COLORBLIND));
+    let points = [(0.0, 1.0), (1.0, 2.0)];
+    fig.panel(0, 0)
+        .mark(mark::line(points, x, y).stroke(color, "line").opacity(0.5))
+        // A key of two lines: the most opaque, whichever comes first.
+        .mark(mark::line(points, x, y).stroke(color, "lines").opacity(0.6))
+        .mark(mark::line(points, x, y).stroke(color, "lines").opacity(0.3))
+        .mark(
+            mark::rect([([0.0, 1.0], [1.0, 2.0])], x, y)
+                .fill(color, "rect")
+                .opacity(0.4),
+        )
+        .mark(
+            mark::span_x([[0.0, 1.0]], x)
+                .fill(color, "span")
+                .opacity(0.2),
+        );
+    fig.legend(Slot::Bottom, legend(color));
+    let list = draw(&fig);
+    // Brushes hold 8-bit alpha: 0.5, 0.6, 0.4 and 0.2 of 255.
+    let alphas: Vec<u8> = commands(&list, slotted(0))
+        .iter()
+        .filter_map(|c| {
+            if let Command::Fill { paint, .. } | Command::Stroke { paint, .. } = c {
+                Some(paint)
+            } else {
+                None
+            }
+        })
+        .map(|brush| {
+            let Brush::Solid(c) = brush else {
+                panic!("a solid swatch, not {brush:?}")
+            };
+            c.to_rgba8().a
+        })
+        .collect();
+    assert_eq!(alphas, [128, 153, 102, 51]);
+}
+
+#[test]
 fn inset_legends_in_one_corner_stack_inward_half_an_em_apart() {
     let (mut fig, color) = sources();
     let key = legend(color);

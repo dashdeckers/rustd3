@@ -288,10 +288,13 @@ where
                     .glyph
                     .or_else(|| resolved.glyph(index, is))
                     .unwrap_or_default();
-                // A square repeats the most opaque fill of its marks.
+                // A square repeats the most opaque fill of its marks, a line
+                // the most opaque of its lines.
                 let shown = |c: Rgb| match glyph {
-                    Swatch::Square => c.with_opacity(resolved.opacity(index, is, c.opacity)),
-                    Swatch::Dot | Swatch::Symbol { .. } | Swatch::Line { .. } => c,
+                    Swatch::Square | Swatch::Line { .. } => {
+                        c.with_opacity(resolved.opacity(index, is, glyph, c.opacity))
+                    }
+                    Swatch::Dot | Swatch::Symbol { .. } => c,
                 };
                 entries.push(Entry {
                     color: palette.apply(key).copied().map(shown),

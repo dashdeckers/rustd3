@@ -7,7 +7,7 @@ use rustd3_core::color::Rgb;
 use crate::check::Issue;
 use crate::figure::Fits;
 use crate::list::{self, Command, List};
-use crate::mark::{Ctx, Mark, at, dashes, positive, stroke};
+use crate::mark::{Ctx, Mark, at, clamped, dashes, faded, positive, stroke};
 use crate::scale::{Kind, Position, ScaleRef};
 use crate::text::{Anchor, Key, Style, Text, anchor};
 use crate::theme::Theme;
@@ -19,6 +19,7 @@ pub struct Rule<S: Position> {
     scale: ScaleRef<S>,
     along: Along,
     color: Option<Rgb>,
+    opacity: f64,
     width: Option<f64>,
     dash: Vec<f64>,
     label: Option<Text>,
@@ -92,6 +93,7 @@ impl<S: Position> Rule<S> {
             scale,
             along,
             color: None,
+            opacity: 1.0,
             width: None,
             dash: Vec::new(),
             label: None,
@@ -107,6 +109,27 @@ impl<S: Position> Rule<S> {
     pub fn color(self, c: Rgb) -> Self {
         Self {
             color: Some(c),
+            ..self
+        }
+    }
+
+    /// The line's and the label's opacity, clamped to [0, 1], times their
+    /// color's own; 1 by default. NaN leaves it as it was.
+    ///
+    /// ```
+    /// use rustd3_core::scale;
+    /// use rustd3_figure::Figure;
+    /// use rustd3_figure::mark::rule_x;
+    ///
+    /// let mut fig = Figure::new();
+    /// let x = fig.fit(scale::linear());
+    /// // A mark of the start, faint behind the data.
+    /// fig.panel(0, 0).mark(rule_x(2.0, x).opacity(0.4).label("start"));
+    /// ```
+    #[must_use]
+    pub fn opacity(self, a: f64) -> Self {
+        Self {
+            opacity: clamped(a, self.opacity),
             ..self
         }
     }
@@ -207,14 +230,19 @@ impl<S: Position> Rule<S> {
             (Along::Y, Place::Middle) => anchor::Horizontal::Middle,
             (Along::Y, Place::End) => anchor::Horizontal::End,
         };
-        let color = self.color.unwrap_or_else(|| theme.get_color());
         let text = self.label.as_ref()?;
-        let style = theme.mark_label(align, color);
+        let style = theme.mark_label(align, self.ink(theme));
         let style = Style {
             size: self.label_size.unwrap_or(style.size),
             ..style
         };
         Some(Key::new(text, &style))
+    }
+
+    /// The line's and the label's color under `theme`, at its opacity.
+    fn ink(&self, theme: &Theme) -> Rgb {
+        let color = self.color.unwrap_or_else(|| theme.get_color());
+        faded(color, self.opacity)
     }
 }
 
@@ -273,11 +301,10 @@ impl<'a, S: Position> Mark<'a> for Rule<S> {
                 )
             }
         };
-        let color = self.color.unwrap_or_else(|| theme.get_color());
         list.commands.push(Command::Stroke {
             path: line.to_path(0.1),
             style: stroke(width, &self.dash),
-            paint: list::brush(color),
+            paint: list::brush(self.ink(theme)),
         });
         if let Some(key) = self.key(theme)
             && let Some(shaped) = ctx.get_label(&key)

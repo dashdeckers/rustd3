@@ -26,8 +26,8 @@ pub(crate) enum Color {
 /// matplotlib's examples 0.2–0.3).
 const BAND: f64 = 0.25;
 
-/// How a filled mark's opacity follows its color's. The fill, and a legend
-/// square of its key, draw the color at the opacity [`Alpha::of`] gives.
+/// How a mark's opacity follows its color's. The mark, and a legend swatch
+/// of its key, draw the color at the opacity [`Alpha::of`] gives.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Alpha {
     /// The color's opacity times a factor in [0, 1].
@@ -120,9 +120,9 @@ impl Color {
     }
 
     /// Reports the key with the mark's legend swatch `glyph`, its `hatch`
-    /// and its fill's `alpha`. Legends of the key then draw that swatch with
-    /// the hatch, and a square swatch at that opacity. A mark without a key
-    /// reports nothing.
+    /// and the `alpha` it is drawn at. Legends of the key then draw that
+    /// swatch with the hatch, and a square or line swatch at that opacity. A
+    /// mark without a key reports nothing.
     pub(crate) fn report(
         &self,
         glyph: Swatch,

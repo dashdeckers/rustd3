@@ -312,16 +312,16 @@ matplotlib's `supxlabel` does.
 | Mark | What it draws |
 | --- | --- |
 | `dots(points, x, y)` | markers, with per-point size and color channels (`size_by`, `fill_by`), dodge and jitter; `.symbol(Symbol::Diamond)` for d3's symbols and `.hollow(true)` for outlines |
-| `line(points, x, y)` | a polyline with a `shape::Curve`; recordings are thinned (below) |
+| `line(points, x, y)` | a polyline with a `shape::Curve`; recordings are thinned (below); `.opacity(a)` makes it translucent |
 | `area(rows, x, y)`, `ribbon`, `ribbon_series` | filled areas between a baseline and a line, or two lines |
 | `bar_y`, `bar_x`, `bar_y_spans`, `bar_x_spans` | bars from a base to each value, or spans, on a band scale; `.dodge()` groups them |
-| `rect(rows, x, y)` | rectangles `([x0, x1], [y0, y1])` in data coordinates, on any position scales; `.stroke(palette, key)` outlines them, `.stroke_width(px)` sets how wide; `.fill_color(c)` and `.stroke_color(c)` take a fixed color |
+| `rect(rows, x, y)` | rectangles `([x0, x1], [y0, y1])` in data coordinates, on any position scales; `.stroke(palette, key)` outlines them, `.stroke_width(px)` sets how wide; `.fill_color(c)` and `.stroke_color(c)` take a fixed color; `.opacity(a)` makes fill and outline translucent |
 | `histogram(values, x, y)` | counts of values per key or per bin (`mark::Bins`: d3's nice bins or a count of equal ones) |
 | `density_y(values, y, w)`, `density_x` | a Gaussian kernel density estimate (`rustd3::figure::stats::Kde`, Scott's bandwidth) |
 | `image(grid, x, y, color)` | a grid of values as a raster heatmap through a color handle |
 | `note(at, text, x, y)` | a label at a data position; `.size(px)`, `.bold(true)` and `.font(family)` set its text; `.avoid(Avoid::Step)` steps aside for the notes before it, `Avoid::Drop` leaves it out |
-| `rule_x(value, x)`, `rule_y` | a reference line across the plot area; `.label(text)` names it, `.label_at(Place::Start)` and `.label_offset(dx, dy)` move the name, `.label_size(px)` sizes it |
-| `span_x(rows, x)`, `span_y` | bands `[x0, x1]` across the whole plot area, as matplotlib's `axvspan`: a rect whose other edges are left open, fitting `x` alone; `.fill(palette, key)` and `.fill_color(c)` color them |
+| `rule_x(value, x)`, `rule_y` | a reference line across the plot area; `.label(text)` names it, `.label_at(Place::Start)` and `.label_offset(dx, dy)` move the name, `.label_size(px)` sizes it; `.opacity(a)` makes line and name translucent |
+| `span_x(rows, x)`, `span_y` | bands `[x0, x1]` across the whole plot area, as matplotlib's `axvspan`: a rect whose other edges are left open, fitting `x` alone; `.fill(palette, key)` and `.fill_color(c)` color them, `.opacity(a)` makes them translucent |
 
 Dots, lines, areas, ribbons, bars, rects and images say what their items
 are with `.tip(|i| words)`: a name and a value per line for item `i`
@@ -399,10 +399,11 @@ names and counts line up);
 `.frame(Frame::Round)` draws matplotlib's rounded box (`Frame::Square`,
 an inset's default, and `Frame::Off`, a slot's). A
 colorbar of an ordinal palette, or a legend of a continuous scale, does
-not compile. Each key's swatch is what its marks draw: a line, a dot, or
-a square that repeats a hatch and the opacity a translucent area, ribbon
-or density fills at (an error band's square is as pale as the band; a
-key several marks fill takes the most opaque).
+not compile. Each key's swatch is what its marks draw: a line at the
+opacity a translucent line is drawn at, a dot, or a square that repeats a
+hatch and the opacity a translucent area, ribbon, density, rect or span
+fills at (an error band's square is as pale as the band; a key several
+marks fill or stroke takes the most opaque).
 
 ### Layout and sizes
 

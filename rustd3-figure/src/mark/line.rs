@@ -12,7 +12,21 @@ use crate::figure::Fits;
 use crate::legend::Swatch;
 use crate::list::{self, Command, List};
 use crate::mark::color::{Alpha, Color};
-use crate::mark::{Ctx, Mark, Words, across, at, dashes, guard, positive, stroke, told, within};
+use crate::mark::{
+    Ctx,
+    Mark,
+    Words,
+    across,
+    at,
+    clamped,
+    dashes,
+    faded,
+    guard,
+    positive,
+    stroke,
+    told,
+    within,
+};
 use crate::scale::{Kind, Paint, Position, ScaleRef};
 use crate::thin::{self, Thin};
 use crate::{hit, path};
@@ -25,6 +39,7 @@ pub struct Line<'a, X: Position, Y: Position> {
     x: ScaleRef<X>,
     y: ScaleRef<Y>,
     color: Color,
+    opacity: f64,
     width: Option<f64>,
     dash: Vec<f64>,
     curve: Curve,
@@ -68,6 +83,7 @@ pub fn line<'a, X: Position, Y: Position>(
         x,
         y,
         color: Color::Theme,
+        opacity: 1.0,
         width: None,
         dash: Vec::new(),
         curve: Curve::Linear,
@@ -93,6 +109,31 @@ impl<X: Position, Y: Position> Line<'_, X, Y> {
     pub fn color(self, c: Rgb) -> Self {
         Self {
             color: Color::Fixed(c),
+            ..self
+        }
+    }
+
+    /// The line's opacity, clamped to [0, 1], times its color's own; 1 by
+    /// default. NaN leaves it as it was. Legend lines of its key repeat it.
+    ///
+    /// ```
+    /// use rustd3_core::scale;
+    /// use rustd3_core::scheme::COLORBLIND;
+    /// use rustd3_figure::Figure;
+    /// use rustd3_figure::mark::line;
+    ///
+    /// let mut fig = Figure::new();
+    /// let (x, y) = (fig.fit(scale::linear()), fig.fit(scale::linear()));
+    /// let run = fig.scale(scale::ordinal(["first", "second"], COLORBLIND));
+    /// // Two runs over each other, the first one half seen through.
+    /// fig.panel(0, 0)
+    ///     .mark(line([(0.0, 1.0), (1.0, 3.0)], x, y).stroke(run, "first").opacity(0.5))
+    ///     .mark(line([(0.0, 2.0), (1.0, 2.5)], x, y).stroke(run, "second"));
+    /// ```
+    #[must_use]
+    pub fn opacity(self, a: f64) -> Self {
+        Self {
+            opacity: clamped(a, self.opacity),
             ..self
         }
     }
@@ -165,8 +206,8 @@ impl<'a, X: Position, Y: Position> Mark<'a> for Line<'a, X, Y> {
             [on] => Some([on, on]),
             [on, off, ..] => Some([on, off]),
         };
-        self.color
-            .report(Swatch::Line { dash }, None, Alpha::OPAQUE, fits);
+        let alpha = Alpha::Times(self.opacity);
+        self.color.report(Swatch::Line { dash }, None, alpha, fits);
     }
 
     /// One `Stroke` command through every point placed on both scales, or
@@ -211,7 +252,7 @@ impl<'a, X: Position, Y: Position> Mark<'a> for Line<'a, X, Y> {
         list.commands.push(Command::Stroke {
             path,
             style,
-            paint: list::brush(self.color.resolve(ctx)),
+            paint: list::brush(faded(self.color.resolve(ctx), self.opacity)),
         });
     }
 

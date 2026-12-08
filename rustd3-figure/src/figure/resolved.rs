@@ -354,19 +354,23 @@ impl Resolved {
             .find_map(|k| k.hatch.as_ref())
     }
 
-    /// The opacity a legend square repeats for a color of opacity
-    /// `opacity`. It is the most opaque fill among the marks that reported
-    /// filling a shape in palette `palette`'s (its table position) color
-    /// for a key for which `is` holds, or `opacity` when none did.
+    /// The opacity a legend swatch `glyph` repeats for a color of opacity
+    /// `opacity`. It is the most opaque among the marks that reported a
+    /// swatch of `glyph`'s kind (a line of any dash for a line) in palette
+    /// `palette`'s (its table position) color for a key for which `is`
+    /// holds, or `opacity` when none did.
     pub(crate) fn opacity(
         &self,
         palette: usize,
         is: impl Fn(&dyn Any) -> bool,
+        glyph: Swatch,
         opacity: f64,
     ) -> f64 {
+        let kind = std::mem::discriminant(&glyph);
         self.keys
             .iter()
-            .filter(|k| k.palette == palette && k.glyph == Swatch::Square && is(&*k.key))
+            .filter(|k| k.palette == palette && std::mem::discriminant(&k.glyph) == kind)
+            .filter(|k| is(&*k.key))
             .map(|k| k.alpha.of(opacity))
             .reduce(f64::max)
             .unwrap_or(opacity)

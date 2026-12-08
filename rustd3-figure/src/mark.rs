@@ -62,6 +62,7 @@ use kurbo::{BezPath, Cap, Join, Point};
 pub use line::{Line, line};
 pub use rect::{Rect, rect};
 pub use rule::{Place, Rule, rule_x, rule_y};
+use rustd3_core::color::Rgb;
 use rustd3_core::series::{Points, m4};
 pub use snap::Snap;
 pub use span::{Span, span_x, span_y};
@@ -648,6 +649,16 @@ fn hatch(hatch: Option<&Hatch>, clip: Clip, bounds: kurbo::Rect, ctx: &Ctx<'_>, 
 /// A positive, finite length in px.
 fn positive(px: f64) -> Option<f64> {
     (px.is_finite() && px > 0.0).then_some(px)
+}
+
+/// An opacity: `a` clamped to [0, 1]; `was` for NaN.
+fn clamped(a: f64, was: f64) -> f64 {
+    if a.is_nan() { was } else { a.clamp(0.0, 1.0) }
+}
+
+/// `color` at `opacity` times its own.
+fn faded(color: Rgb, opacity: f64) -> Rgb {
+    color.with_opacity(color.opacity * opacity)
 }
 
 #[cfg(test)]

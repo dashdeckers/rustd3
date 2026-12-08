@@ -572,6 +572,43 @@ fn a_line_takes_its_palette_color_width_and_dashes() {
 }
 
 #[test]
+fn lines_and_rules_take_an_opacity_as_dots_do() {
+    let (mut fig, x, y) = fitted();
+    let color = fig.scale(scale::ordinal(["a", "b"], COLORBLIND));
+    let red = Rgb::hex(0xc44e52);
+    let points = [(0.0, 0.0), (1.0, 2.0)];
+    fig.panel(0, 0)
+        .mark(line(points, x, y).stroke(color, "b").opacity(0.5))
+        .mark(line(points, x, y).color(red.with_opacity(0.5)).opacity(0.5))
+        .mark(line(points, x, y).opacity(0.4).opacity(f64::NAN))
+        .mark(line(points, x, y).opacity(2.0))
+        .mark(rule_y(1.0, y).opacity(-1.0).opacity(0.5).label("half"));
+    let paints: Vec<Brush> = marked(&draw(&fig))
+        .into_iter()
+        .map(|c| {
+            if let Command::Stroke { paint, .. } = c {
+                paint.clone()
+            } else if let Command::Glyphs(run) = c {
+                run.fill.clone()
+            } else {
+                panic!("{c:?}")
+            }
+        })
+        .collect();
+    // The rule's label is drawn in the rule's color, at its opacity too.
+    let blue = COLORBLIND[0];
+    let expected = [
+        COLORBLIND[1].with_opacity(0.5),
+        red.with_opacity(0.25),
+        blue.with_opacity(0.4),
+        blue,
+        blue.with_opacity(0.5),
+        blue.with_opacity(0.5),
+    ];
+    assert_eq!(paints, expected.map(solid));
+}
+
+#[test]
 fn a_line_wholly_outside_the_guard_band_draws_nothing() {
     let mut fig = Figure::new();
     let x = fig.scale(scale::linear().domain([0.0, 1.0]));

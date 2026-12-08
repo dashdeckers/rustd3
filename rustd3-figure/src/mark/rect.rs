@@ -13,7 +13,7 @@ use crate::hit;
 use crate::legend::Swatch;
 use crate::list::{self, Command, List};
 use crate::mark::color::{Alpha, Color};
-use crate::mark::{Ctx, Mark, Words, at, positive, told, within};
+use crate::mark::{Ctx, Mark, Words, at, clamped, faded, positive, told, within};
 use crate::scale::{Kind, Paint, Position, ScaleRef};
 
 /// How closely a rectangle's path follows it, in px: exact, as it has no
@@ -30,6 +30,7 @@ pub struct Rect<X: Position, Y: Position> {
     fill: Option<Color>,
     stroke: Option<Color>,
     stroke_width: Option<f64>,
+    opacity: f64,
     tip: Option<Words>,
 }
 
@@ -88,6 +89,7 @@ where
         fill: None,
         stroke: None,
         stroke_width: None,
+        opacity: 1.0,
         tip: None,
     }
 }
@@ -178,6 +180,31 @@ impl<X: Position, Y: Position> Rect<X, Y> {
         }
     }
 
+    /// The opacity of the fill and the outline, clamped to [0, 1], times
+    /// their colors' own; 1 by default. NaN leaves it as it was. Legend
+    /// squares of its keys repeat it.
+    ///
+    /// ```
+    /// use rustd3_core::scale;
+    /// use rustd3_core::scheme::COLORBLIND;
+    /// use rustd3_figure::Figure;
+    /// use rustd3_figure::mark::rect;
+    ///
+    /// let mut fig = Figure::new();
+    /// let (x, y) = (fig.fit(scale::linear()), fig.fit(scale::linear()));
+    /// let zone = fig.scale(scale::ordinal(["warm", "hot"], COLORBLIND));
+    /// // A zone in its key's color, the marks behind it showing through.
+    /// fig.panel(0, 0)
+    ///     .mark(rect([([2.0, 4.0], [0.0, 10.0])], x, y).fill(zone, "hot").opacity(0.3));
+    /// ```
+    #[must_use]
+    pub fn opacity(self, a: f64) -> Self {
+        Self {
+            opacity: clamped(a, self.opacity),
+            ..self
+        }
+    }
+
     /// Says `words(i)` of the rectangle of row `i`, in data order, when the
     /// pointer is at its middle, as [`Dots::tip`](crate::mark::Dots::tip)
     /// does: a heatmap's cell says its value. Only rectangles that say
@@ -203,7 +230,7 @@ impl<'a, X: Position, Y: Position> Mark<'a> for Rect<X, Y> {
             }
         }
         for color in self.fill.iter().chain(&self.stroke) {
-            color.report(Swatch::Square, None, Alpha::OPAQUE, fits);
+            color.report(Swatch::Square, None, Alpha::Times(self.opacity), fits);
         }
     }
 
@@ -220,8 +247,9 @@ impl<'a, X: Position, Y: Position> Mark<'a> for Rect<X, Y> {
             (None, Some(_)) => None,
             (None, None) => Some(&Color::Theme),
         };
-        let fill = fill.map(|color| list::brush(color.resolve(ctx)));
-        let stroke = self.stroke.as_ref().map(|c| list::brush(c.resolve(ctx)));
+        let paint = |color: &Color| list::brush(faded(color.resolve(ctx), self.opacity));
+        let fill = fill.map(paint);
+        let stroke = self.stroke.as_ref().map(paint);
         let width = self
             .stroke_width
             .unwrap_or_else(|| ctx.get_theme().get_patch_width());

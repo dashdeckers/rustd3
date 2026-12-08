@@ -141,6 +141,23 @@ fn a_span_takes_a_palette_or_a_fixed_color() {
     assert_eq!(paints, expected);
 }
 
+#[test]
+fn a_span_takes_an_opacity() {
+    let (mut fig, x, _) = fitted();
+    let half = Rgb::hex(0x336699).with_opacity(0.5);
+    fig.panel(0, 0)
+        .mark(span_x([[0.0, 1.0]], x).opacity(0.4).opacity(f64::NAN))
+        .mark(span_x([[1.0, 2.0]], x).fill_color(half).opacity(0.5))
+        .mark(span_x([[2.0, 3.0]], x).opacity(2.0));
+    let paints: Vec<Brush> = filled(&draw(&fig)).into_iter().map(|(_, p)| p).collect();
+    let expected = [
+        COLORBLIND[0].with_opacity(0.4),
+        half.with_opacity(0.25),
+        COLORBLIND[0],
+    ];
+    assert_eq!(paints, expected.map(solid));
+}
+
 #[cfg(feature = "fonts")]
 #[test]
 fn a_span_key_outside_the_palette_is_reported() {

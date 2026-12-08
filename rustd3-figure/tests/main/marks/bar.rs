@@ -212,6 +212,32 @@ fn a_rect_takes_fixed_colors_as_it_takes_a_palettes() {
 }
 
 #[test]
+fn a_rect_takes_an_opacity_for_its_fill_and_its_outline() {
+    let (mut fig, x, y) = fitted();
+    let color = fig.scale(scale::ordinal(["a"], COLORBLIND));
+    let frame = Rgb::hex(0x949494);
+    fig.panel(0, 0).mark(
+        rect([([0.0, 1.0], [0.0, 1.0])], x, y)
+            .fill(color, "a")
+            .stroke_color(frame)
+            .opacity(0.5)
+            .opacity(f64::NAN),
+    );
+    let list = draw(&fig);
+    let paints: Vec<_> = marked(&list)
+        .into_iter()
+        .map(|c| {
+            let (Command::Fill { paint, .. } | Command::Stroke { paint, .. }) = c else {
+                panic!("{c:?}")
+            };
+            paint.clone()
+        })
+        .collect();
+    let expected = [COLORBLIND[0], frame].map(|c| solid(c.with_opacity(0.5)));
+    assert_eq!(paints, expected);
+}
+
+#[test]
 fn a_rect_outline_takes_its_width_and_keeps_its_own_for_bad_widths() {
     let (mut fig, x, y) = fitted();
     let color = fig.scale(scale::ordinal(["a"], COLORBLIND));

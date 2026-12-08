@@ -15,7 +15,7 @@ use crate::legend::Swatch;
 use crate::list::{self, Command, List, Paints};
 use crate::mark::channel::Channel;
 use crate::mark::color::{Alpha, Color};
-use crate::mark::{Ctx, Error, Mark, Words, across, at, positive, told, within};
+use crate::mark::{Ctx, Error, Mark, Words, across, at, clamped, faded, positive, told, within};
 use crate::scale::{Kind, Paint, Position, ScaleRef};
 use crate::{hit, path, text};
 
@@ -293,11 +293,7 @@ impl<X: Position, Y: Position> Dots<'_, X, Y> {
     #[must_use]
     pub fn opacity(self, a: f64) -> Self {
         Self {
-            opacity: if a.is_nan() {
-                self.opacity
-            } else {
-                a.clamp(0.0, 1.0)
-            },
+            opacity: clamped(a, self.opacity),
             ..self
         }
     }
@@ -440,7 +436,7 @@ impl<'a, X: Position, Y: Position> Mark<'a> for Dots<'a, X, Y> {
             return;
         }
         let color = self.color.resolve(ctx);
-        let shown = |c: Rgb| c.with_opacity(c.opacity * self.opacity);
+        let shown = |c: Rgb| faded(c, self.opacity);
         if self.outlined() {
             let width = ctx.get_theme().get_patch_width();
             let groups = match sizes {

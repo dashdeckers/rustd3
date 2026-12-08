@@ -10,7 +10,7 @@ use crate::list::{self, List};
 use crate::mark::color::{Alpha, Color};
 use crate::mark::rect::{edge, fill};
 use crate::mark::rule::Along;
-use crate::mark::{Ctx, Mark};
+use crate::mark::{Ctx, Mark, clamped, faded};
 use crate::scale::{Kind, Paint, Position, ScaleRef};
 
 /// A rect whose edges along the other axis are left open: one band per row
@@ -23,6 +23,7 @@ pub struct Span<S: Position> {
     scale: ScaleRef<S>,
     along: Along,
     color: Color,
+    opacity: f64,
 }
 
 impl<S: Position> std::fmt::Debug for Span<S> {
@@ -86,6 +87,7 @@ impl<S: Position> Span<S> {
             scale,
             along,
             color: Color::Theme,
+            opacity: 1.0,
         }
     }
 
@@ -107,6 +109,17 @@ impl<S: Position> Span<S> {
             ..self
         }
     }
+
+    /// The fill's opacity, clamped to [0, 1], times its color's own; 1 by
+    /// default. NaN leaves it as it was. Legend squares of its key repeat
+    /// it.
+    #[must_use]
+    pub fn opacity(self, a: f64) -> Self {
+        Self {
+            opacity: clamped(a, self.opacity),
+            ..self
+        }
+    }
 }
 
 impl<'a, S: Position> Mark<'a> for Span<S> {
@@ -118,7 +131,8 @@ impl<'a, S: Position> Mark<'a> for Span<S> {
             Along::X => fits.across(self.scale),
             Along::Y => {}
         }
-        self.color.report(Swatch::Square, None, Alpha::OPAQUE, fits);
+        let alpha = Alpha::Times(self.opacity);
+        self.color.report(Swatch::Square, None, alpha, fits);
     }
 
     /// Per row whose edges are placed, a `Fill` command of the band between
@@ -134,7 +148,7 @@ impl<'a, S: Position> Mark<'a> for Span<S> {
         let Some(scale) = scale else {
             return;
         };
-        let paint = list::brush(self.color.resolve(ctx));
+        let paint = list::brush(faded(self.color.resolve(ctx), self.opacity));
         for [a, b] in &self.rows {
             let (Some(a), Some(b)) = (edge(&scale, a, ends), edge(&scale, b, ends)) else {
                 continue;
