@@ -112,6 +112,11 @@ The first release.
 - `Rect::fill_color(c)` and `Rect::stroke_color(c)` fill and outline
   rectangles in a fixed color, so a one-off tint or frame needs no
   ordinal scale.
+- `mark::span_x(rows, x)` and `span_y(rows, y)` draw a band per row
+  `[a, b]` across the whole plot area, as matplotlib's `axvspan` and
+  `axhspan`: a rect whose edges along the other axis are left open. Its
+  edges enter the fitting of its own handle alone, as a rule's value does,
+  so a shaded window does not move the other axis.
 - `Rule::label_size(px)` sets the size of a rule's label, the tick-label
   size by default.
 - `Theme::font(family)` sets the family of all text, `Theme::mono(family)`

@@ -4,7 +4,8 @@
 //! The figure's marks are [`dots`], [`line()`], [`area()`], [`ribbon`],
 //! [`ribbon_series`], [`bar_y`], [`bar_x`], [`bar_y_spans`],
 //! [`bar_x_spans`], [`rect()`], [`histogram()`], [`density_y`],
-//! [`density_x`], [`image()`], [`note()`], [`rule_x`] and [`rule_y`].
+//! [`density_x`], [`image()`], [`note()`], [`rule_x`], [`rule_y`],
+//! [`span_x`] and [`span_y`].
 //!
 //! A mark of your own draws as these do, with the theme's readers
 //! ([`Theme::get_color`](crate::Theme::get_color),
@@ -42,6 +43,7 @@ mod line;
 mod rect;
 mod rule;
 mod snap;
+mod span;
 mod text;
 
 use std::any::Any;
@@ -62,6 +64,7 @@ pub use rect::{Rect, rect};
 pub use rule::{Place, Rule, rule_x, rule_y};
 use rustd3_core::series::{Points, m4};
 pub use snap::Snap;
+pub use span::{Span, span_x, span_y};
 pub use text::{Avoid, Note, note};
 
 use crate::check::{self, Issue};

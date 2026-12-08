@@ -160,8 +160,8 @@ impl Figure<'_> {
     /// edges, as two lines. Rects and images that say something
     /// ([`Rect::tip`](crate::mark::Rect::tip),
     /// [`Image::tip`](crate::mark::Image::tip)) report the middle of each
-    /// rectangle or cell inside the plot area. Rules, densities and other
-    /// rects and images report none. Lines, areas, ribbon edges, bars,
+    /// rectangle or cell inside the plot area. Rules, spans, densities and
+    /// other rects and images report none. Lines, areas, ribbon edges, bars,
     /// histogram bars and the cells of images that say something also
     /// report their label, color, values and data, which [`Index::read`]
     /// reads at any position: a horizontal bar across its height, a cell

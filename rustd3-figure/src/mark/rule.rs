@@ -47,12 +47,12 @@ pub enum Place {
     End,
 }
 
-/// The direction a rule's value is measured in.
+/// The direction a rule's or a span's values are measured in.
 #[derive(Clone, Copy)]
-enum Along {
-    /// An x value: a vertical line.
+pub(super) enum Along {
+    /// x values: a vertical line or band.
     X,
-    /// A y value: a horizontal line.
+    /// y values: a horizontal line or band.
     Y,
 }
 

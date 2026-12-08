@@ -115,8 +115,8 @@ zoom handles and brush. `fig.panel(row, col)` makes or returns it;
 **Mark.** Something a panel draws from data:
 `rustd3::figure::mark::Mark`, implemented by `dots`, `line`, `area`,
 `ribbon`, `bar_y`, `bar_x`, `rect`, `histogram`, `density_y`,
-`density_x`, `image`, `note`, `rule_x` and `rule_y`. A mark of your own
-implements the trait and draws through `mark::Ctx`.
+`density_x`, `image`, `note`, `rule_x`, `rule_y`, `span_x` and `span_y`.
+A mark of your own implements the trait and draws through `mark::Ctx`.
 
 **Axis.** At the core level `rustd3::axis::Axis`, d3-axis: it draws its
 domain line and ticks into a `PathContext` and returns its labels as
@@ -321,6 +321,7 @@ matplotlib's `supxlabel` does.
 | `image(grid, x, y, color)` | a grid of values as a raster heatmap through a color handle |
 | `note(at, text, x, y)` | a label at a data position; `.size(px)`, `.bold(true)` and `.font(family)` set its text; `.avoid(Avoid::Step)` steps aside for the notes before it, `Avoid::Drop` leaves it out |
 | `rule_x(value, x)`, `rule_y` | a reference line across the plot area; `.label(text)` names it, `.label_at(Place::Start)` and `.label_offset(dx, dy)` move the name, `.label_size(px)` sizes it |
+| `span_x(rows, x)`, `span_y` | bands `[x0, x1]` across the whole plot area, as matplotlib's `axvspan`: a rect whose other edges are left open, fitting `x` alone; `.fill(palette, key)` and `.fill_color(c)` color them |
 
 Dots, lines, areas, ribbons, bars, rects and images say what their items
 are with `.tip(|i| words)`: a name and a value per line for item `i`

@@ -284,7 +284,7 @@ impl<X: Position, Y: Position> Rect<X, Y> {
 /// Where edge `v` lies along `scale`, clamped to `ends` (a guard band's
 /// extent along it); `None` for a value the scale places nowhere. A number
 /// is placed as bars place their values ([`number`]).
-fn edge<S: Position>(scale: &S, v: &<S as Kind>::Domain, ends: [f64; 2]) -> Option<f64> {
+pub(super) fn edge<S: Position>(scale: &S, v: &<S as Kind>::Domain, ends: [f64; 2]) -> Option<f64> {
     match (v as &dyn Any).downcast_ref::<f64>() {
         Some(v) => number(scale, *v, ends),
         None => at(scale, v).map(|p| p.clamp(ends[0], ends[1])),
