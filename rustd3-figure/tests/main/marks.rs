@@ -22,8 +22,8 @@ use rustd3_figure::kurbo::{Affine, BezPath, Cap, Join, PathEl, Point, Rect, Size
 use rustd3_figure::list::{self, Clip, Command, List, part};
 use rustd3_figure::mark::{Place, Rule, dots, line, rule_x, rule_y};
 use rustd3_figure::peniko::{Brush, Color};
-use rustd3_figure::scale::ScaleRef;
-use rustd3_figure::{Figure, Held, Target};
+use rustd3_figure::scale::{Fit, ScaleRef};
+use rustd3_figure::{Figure, Held, Panel, Target};
 
 use crate::figure::{Values, cache};
 
@@ -78,6 +78,23 @@ fn fitted() -> (Figure<'static>, ScaleRef<Linear>, ScaleRef<Linear>) {
     let x = fig.fit(scale::linear());
     let y = fig.fit(scale::linear());
     (fig, x, y)
+}
+
+/// Whether `a` and `b` agree within 1e-9 everywhere.
+fn near(a: &[f64], b: &[f64]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-9)
+}
+
+/// The domains of `x` and `y` resolved for dots over [0, 1] × [0, 1] and
+/// the marks `add` puts beside them.
+fn domains(
+    add: impl FnOnce(&mut Panel<'static>, ScaleRef<Linear>, ScaleRef<Linear>),
+) -> [[f64; 2]; 2] {
+    let (mut fig, x, y) = fitted();
+    let panel = fig.panel(0, 0).mark(dots([(0.0, 0.0), (1.0, 1.0)], x, y));
+    add(panel, x, y);
+    let resolved = crate::figure::resolve(&fig, &Held::default());
+    [x, y].map(|h| resolved.get_scale(h).expect("a handle of fig").get_domain())
 }
 
 #[test]
@@ -468,6 +485,117 @@ fn a_rule_outside_the_plot_area_draws_nothing() {
         .mark(rule_y(11.0, y).label("off"))
         .mark(rule_y(f64::NAN, y));
     assert!(marked(&draw(&fig)).is_empty());
+}
+
+#[test]
+fn a_rule_with_a_span_runs_between_its_ends_within_the_plot_area() {
+    let mut fig = Figure::new();
+    let x = fig.scale(scale::linear().domain([0.0, 10.0]));
+    let y = fig.scale(scale::linear().domain([0.0, 10.0]));
+    // Ends come in either order and stop at the plot area's edge; a span
+    // wholly outside it, or with an end at NaN, draws nothing.
+    fig.panel(0, 0)
+        .mark(rule_y(2.5, y).span(x, [6.0, 2.0]))
+        .mark(rule_x(5.0, x).span(y, [-5.0, 5.0]))
+        .mark(rule_y(1.0, y).span(x, [20.0, 30.0]).label("off"))
+        .mark(rule_y(1.0, y).span(x, [f64::NAN, 1.0]));
+    let area = crate::figure::resolve(&fig, &Held::default()).get_plot_areas()[0];
+    let (w, h) = (area.width(), area.height());
+    let list = draw(&fig);
+    let ends: Vec<Vec<f64>> = strokes(&marked(&list))
+        .into_iter()
+        .map(|(path, _)| {
+            let [PathEl::MoveTo(a), PathEl::LineTo(b)] = path[..] else {
+                panic!("not a line: {path:?}");
+            };
+            vec![a.x, a.y, b.x, b.y]
+        })
+        .collect();
+    assert_eq!(ends.len(), 2, "{ends:?}");
+    assert!(
+        near(&ends[0], &[0.2 * w, 0.75 * h, 0.6 * w, 0.75 * h]),
+        "{ends:?}"
+    );
+    assert!(near(&ends[1], &[0.5 * w, 0.5 * h, 0.5 * w, h]), "{ends:?}");
+    assert_eq!(marked(&list).len(), 2, "no label of a rule not drawn");
+}
+
+#[test]
+fn a_rule_label_sits_along_its_span() {
+    // A horizontal rule at 5 spans x from 2 to 6 of [0, 10].
+    let spanned =
+        |place| rule_label(move |x, y| rule_y(5.0, y).span(x, [2.0, 6.0]).label_at(place));
+    let (ink, area) = spanned(Place::End);
+    let end = area.x0 + 0.6 * area.width();
+    assert!(ink.x1 < end && ink.x1 > end - 10.0, "{ink:?} left of {end}");
+    let (ink, area) = spanned(Place::Start);
+    let start = area.x0 + 0.2 * area.width();
+    assert!(
+        ink.x0 > start && ink.x0 < start + 10.0,
+        "{ink:?} right of {start}"
+    );
+    let (ink, area) = spanned(Place::Middle);
+    let middle = area.x0 + 0.4 * area.width();
+    assert!(
+        (ink.center().x - middle).abs() < 1.0,
+        "{ink:?} about {middle}"
+    );
+    // A vertical rule's start is the bottom of its span, 2 of [0, 10].
+    let (ink, area) = rule_label(|x, y| rule_x(5.0, x).span(y, [2.0, 6.0]).label_at(Place::Start));
+    let bottom = area.y0 + 0.8 * area.height();
+    assert!(
+        ink.y1 < bottom && ink.y1 > bottom - 10.0,
+        "{ink:?} over {bottom}"
+    );
+}
+
+#[test]
+fn a_rule_span_enters_the_fitting_of_the_other_axis() {
+    // Each end is fitted with the margin, so neither is held.
+    let [x, y] = domains(|panel, x, y| {
+        panel.mark(rule_y(0.5, y).span(x, [-1.0, 3.0]));
+    });
+    assert!(near(&x, &[-1.2, 3.2]), "{x:?}");
+    assert_eq!(y, [-0.05, 1.05]);
+    let [x, y] = domains(|panel, x, y| {
+        panel.mark(rule_x(0.5, x).span(y, [-1.0, 3.0]));
+    });
+    assert_eq!(x, [-0.05, 1.05]);
+    assert!(near(&y, &[-1.2, 3.2]), "{y:?}");
+}
+
+#[test]
+fn a_rule_span_alone_places_a_window_handle_across_its_plot_area() {
+    // Without a mark placing it across, a window fits as `All`.
+    let mut fig = Figure::new();
+    let x = fig.fit_with(scale::linear(), Fit::Window(2.0));
+    let y = fig.scale(scale::linear().domain([0.0, 1.0]));
+    fig.panel(0, 0).mark(rule_y(0.5, y).span(x, [0.0, 10.0]));
+    let [left, right] = crate::figure::resolve(&fig, &Held::default())
+        .get_scale(x)
+        .expect("a handle of fig")
+        .get_domain();
+    assert!(
+        near(&[right - left], &[2.0]) && right >= 10.0,
+        "{left}, {right}"
+    );
+}
+
+#[cfg(feature = "fonts")]
+#[test]
+fn a_rule_span_end_outside_a_band_domain_is_reported() {
+    use rustd3_figure::check::Issue;
+
+    let mut fig = Figure::new();
+    let band = fig.scale(scale::band(["a", "b"]));
+    let y = fig.scale(scale::linear().domain([0.0, 1.0]));
+    fig.panel(0, 0).mark(rule_y(0.5, y).span(band, ["a", "z"]));
+    let issues = fig.check(Size::new(640.0, 480.0));
+    let one = Issue::OutsideDomain {
+        handle: band.get_index(),
+        count: 1,
+    };
+    assert_eq!(issues, [one]);
 }
 
 /// The single stroke a figure's marks drew, and the plot area.

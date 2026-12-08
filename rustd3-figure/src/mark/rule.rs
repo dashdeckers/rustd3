@@ -1,5 +1,5 @@
-//! [`Rule`]: a line across the plot area at one value, and [`Place`], where
-//! along it its label sits.
+//! [`Rule`]: a line across the plot area at one value, or along a span of
+//! it, and [`Place`], where along it its label sits.
 
 use kurbo::{Point, Shape, Vec2};
 use rustd3_core::color::Rgb;
@@ -7,6 +7,7 @@ use rustd3_core::color::Rgb;
 use crate::check::Issue;
 use crate::figure::Fits;
 use crate::list::{self, Command, List};
+use crate::mark::rect::edge;
 use crate::mark::{Ctx, Mark, at, clamped, dashes, faded, positive, stroke};
 use crate::scale::{Kind, Position, ScaleRef};
 use crate::text::{Anchor, Key, Style, Text, anchor};
@@ -14,6 +15,8 @@ use crate::theme::Theme;
 
 /// A line across the plot area at one value of one scale: vertical for
 /// [`rule_x`], horizontal for [`rule_y`], with an optional label beside it.
+/// A [`span`](Rule::span) runs it between two values of the other axis
+/// instead.
 pub struct Rule<S: Position> {
     value: <S as Kind>::Domain,
     scale: ScaleRef<S>,
@@ -26,6 +29,7 @@ pub struct Rule<S: Position> {
     place: Place,
     offset: Vec2,
     label_size: Option<f64>,
+    span: Option<Box<dyn Ends>>,
 }
 
 impl<S: Position> std::fmt::Debug for Rule<S> {
@@ -100,6 +104,7 @@ impl<S: Position> Rule<S> {
             place: Place::End,
             offset: Vec2::ZERO,
             label_size: None,
+            span: None,
         }
     }
 
@@ -153,6 +158,37 @@ impl<S: Position> Rule<S> {
         Self { dash, ..self }
     }
 
+    /// Runs the line from `from` to `to` of `other`, the handle across it (x
+    /// for a [`rule_y`], y for a [`rule_x`]), in place of across the whole
+    /// plot area: a level that holds over part of the data. Both ends enter
+    /// `other`'s fitting, as a rule's value enters its own, and neither is
+    /// held. An end past the plot area stops the line at its edge; the label
+    /// sits along the part drawn. A span `other` places nowhere, or wholly
+    /// outside the plot area, draws nothing.
+    ///
+    /// ```
+    /// use rustd3_core::scale;
+    /// use rustd3_figure::Figure;
+    /// use rustd3_figure::mark::{line, rule_y};
+    ///
+    /// let mut fig = Figure::new();
+    /// let (hz, db) = (fig.fit(scale::linear()), fig.fit(scale::linear()));
+    /// // The floor of a hill from 40 to 60 Hz, named at its right end.
+    /// fig.panel(0, 0)
+    ///     .mark(line([(0.0, 1.0), (50.0, 9.0), (100.0, 2.0)], hz, db))
+    ///     .mark(rule_y(3.0, db).span(hz, [40.0, 60.0]).label("floor"));
+    /// ```
+    #[must_use]
+    pub fn span<T: Position>(self, other: ScaleRef<T>, [from, to]: [T::Domain; 2]) -> Self {
+        Self {
+            span: Some(Box::new(Between {
+                scale: other,
+                ends: [from, to],
+            })),
+            ..self
+        }
+    }
+
     /// Text beside the line, at tick-label size unless
     /// [`label_size`](Rule::label_size) says otherwise, in the line's
     /// color: right of a vertical rule, above a horizontal one, at its top
@@ -167,7 +203,7 @@ impl<S: Position> Rule<S> {
 
     /// Where along the line the label sits; its end (the top or the right
     /// end) by default. A label at the start or end sits a tick pad in from
-    /// the plot area's edge.
+    /// the line's end.
     ///
     /// ```
     /// use rustd3_core::scale;
@@ -239,6 +275,16 @@ impl<S: Position> Rule<S> {
         Some(Key::new(text, &style))
     }
 
+    /// Where the line starts and ends along the other axis of `ctx`'s plot
+    /// area, `side` px long, least first: all of it, or the part of it its
+    /// span covers; `None` for a span that leaves nothing.
+    fn reach(&self, ctx: &Ctx<'_>, side: f64) -> Option<[f64; 2]> {
+        let Some(span) = &self.span else {
+            return Some([0.0, side]);
+        };
+        span.place(ctx, self.along, side).filter(|[lo, hi]| lo < hi)
+    }
+
     /// The line's and the label's color under `theme`, at its opacity.
     fn ink(&self, theme: &Theme) -> Rgb {
         let color = self.color.unwrap_or_else(|| theme.get_color());
@@ -253,23 +299,30 @@ impl<'a, S: Position> Mark<'a> for Rule<S> {
             Along::X => fits.across(self.scale),
             Along::Y => {}
         }
+        if let Some(span) = &self.span {
+            span.fit(fits, self.along);
+        }
         if let Some(key) = self.key(fits.get_theme()) {
             fits.label(key);
         }
     }
 
-    /// A stroke across the plot area and the label's runs, when the value
-    /// is placed within half the line's width of the plot area; nothing
-    /// otherwise. On raster targets the line covers whole device pixels.
+    /// A stroke across the plot area (or its span, within it) and the
+    /// label's runs, when the value is placed within half the line's width
+    /// of the plot area; nothing otherwise. On raster targets the line
+    /// covers whole device pixels.
     fn draw(&self, ctx: &Ctx<'_>, list: &mut List) {
         let theme = ctx.get_theme();
         let (w, h) = (ctx.get_rect().width(), ctx.get_rect().height());
         let width = self.width.unwrap_or(theme.get_line_width());
-        let (pos, length) = match self.along {
-            Along::X => (ctx.x(self.scale).and_then(|s| at(&s, &self.value)), w),
-            Along::Y => (ctx.y(self.scale).and_then(|s| at(&s, &self.value)), h),
+        let (pos, length, side) = match self.along {
+            Along::X => (ctx.x(self.scale).and_then(|s| at(&s, &self.value)), w, h),
+            Along::Y => (ctx.y(self.scale).and_then(|s| at(&s, &self.value)), h, w),
         };
         let Some(pos) = pos.filter(|p| (-width / 2.0..=length + width / 2.0).contains(p)) else {
+            return;
+        };
+        let Some([lo, hi]) = self.reach(ctx, side) else {
             return;
         };
         let snap = ctx.snap();
@@ -278,24 +331,24 @@ impl<'a, S: Position> Mark<'a> for Rule<S> {
         let (line, label, corner) = match self.along {
             Along::X => {
                 let (y, v) = match self.place {
-                    Place::Start => (h - pad, anchor::Vertical::Bottom),
-                    Place::Middle => (h / 2.0, anchor::Vertical::Middle),
-                    Place::End => (pad, anchor::Vertical::Top),
+                    Place::Start => (hi - pad, anchor::Vertical::Bottom),
+                    Place::Middle => ((lo + hi) / 2.0, anchor::Vertical::Middle),
+                    Place::End => (lo + pad, anchor::Vertical::Top),
                 };
                 (
-                    kurbo::Line::new((pos, 0.0), (pos, h)),
+                    kurbo::Line::new((pos, lo), (pos, hi)),
                     Point::new(pos + pad, y),
                     (anchor::Horizontal::Start, v),
                 )
             }
             Along::Y => {
                 let (x, across) = match self.place {
-                    Place::Start => (pad, anchor::Horizontal::Start),
-                    Place::Middle => (w / 2.0, anchor::Horizontal::Middle),
-                    Place::End => (w - pad, anchor::Horizontal::End),
+                    Place::Start => (lo + pad, anchor::Horizontal::Start),
+                    Place::Middle => ((lo + hi) / 2.0, anchor::Horizontal::Middle),
+                    Place::End => (hi - pad, anchor::Horizontal::End),
                 };
                 (
-                    kurbo::Line::new((0.0, pos), (w, pos)),
+                    kurbo::Line::new((lo, pos), (hi, pos)),
                     Point::new(x, pos - pad),
                     (across, anchor::Vertical::Bottom),
                 )
@@ -314,7 +367,8 @@ impl<'a, S: Position> Mark<'a> for Rule<S> {
         }
     }
 
-    /// A value outside a band or point domain, which draws nothing.
+    /// A value, or an end of its span, outside a band or point domain,
+    /// which draws nothing.
     fn issues(&self, ctx: &Ctx<'_>, issues: &mut Vec<Issue>) {
         if ctx
             .scale(self.scale)
@@ -325,5 +379,60 @@ impl<'a, S: Position> Mark<'a> for Rule<S> {
                 count: 1,
             });
         }
+        if let Some(span) = &self.span {
+            span.issues(ctx, issues);
+        }
+    }
+}
+
+/// A rule's span: two values of a handle across the line, with the
+/// handle's type erased.
+trait Ends {
+    /// Reports both ends to the handle's fitting, across the plot area for
+    /// a horizontal rule (`along`), whose span is on x.
+    fn fit(&self, fits: &mut Fits, along: Along);
+
+    /// The ends along the other axis of `ctx`'s plot area, `side` px long,
+    /// clamped to it, least first; `None` for a handle of another figure or
+    /// an end it places nowhere.
+    fn place(&self, ctx: &Ctx<'_>, along: Along, side: f64) -> Option<[f64; 2]>;
+
+    /// Ends outside the handle's band or point domain.
+    fn issues(&self, ctx: &Ctx<'_>, issues: &mut Vec<Issue>);
+}
+
+/// Two values of `scale`'s domain.
+struct Between<T: Position> {
+    scale: ScaleRef<T>,
+    ends: [<T as Kind>::Domain; 2],
+}
+
+impl<T: Position> Ends for Between<T> {
+    fn fit(&self, fits: &mut Fits, along: Along) {
+        for v in &self.ends {
+            fits.add(self.scale, v);
+        }
+        match along {
+            Along::X => {}
+            Along::Y => fits.across(self.scale),
+        }
+    }
+
+    fn place(&self, ctx: &Ctx<'_>, along: Along, side: f64) -> Option<[f64; 2]> {
+        let scale = match along {
+            Along::X => ctx.y(self.scale)?,
+            Along::Y => ctx.x(self.scale)?,
+        };
+        let [a, b] = [&self.ends[0], &self.ends[1]].map(|v| edge(&scale, v, [0.0, side]));
+        let (a, b) = (a?, b?);
+        Some([a.min(b), a.max(b)])
+    }
+
+    fn issues(&self, ctx: &Ctx<'_>, issues: &mut Vec<Issue>) {
+        let Some(scale) = ctx.scale(self.scale) else {
+            return;
+        };
+        let count = self.ends.iter().filter(|v| scale.position(v).is_none());
+        super::outside_count(self.scale.get_index(), count.count(), issues);
     }
 }

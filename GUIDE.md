@@ -320,7 +320,7 @@ matplotlib's `supxlabel` does.
 | `density_y(values, y, w)`, `density_x` | a Gaussian kernel density estimate (`rustd3::figure::stats::Kde`, Scott's bandwidth) |
 | `image(grid, x, y, color)` | a grid of values as a raster heatmap through a color handle |
 | `note(at, text, x, y)` | a label at a data position; `.size(px)`, `.bold(true)` and `.font(family)` set its text; `.avoid(Avoid::Step)` steps aside for the notes before it, `Avoid::Drop` leaves it out |
-| `rule_x(value, x)`, `rule_y` | a reference line across the plot area; `.label(text)` names it, `.label_at(Place::Start)` and `.label_offset(dx, dy)` move the name, `.label_size(px)` sizes it; `.opacity(a)` makes line and name translucent |
+| `rule_x(value, x)`, `rule_y` | a reference line across the plot area, or from one value of the other axis to another with `.span(x, [from, to])`; `.label(text)` names it, `.label_at(Place::Start)` and `.label_offset(dx, dy)` move the name, `.label_size(px)` sizes it; `.opacity(a)` makes line and name translucent |
 | `span_x(rows, x)`, `span_y` | bands `[x0, x1]` across the whole plot area, as matplotlib's `axvspan`: a rect whose other edges are left open, fitting `x` alone; `.fill(palette, key)` and `.fill_color(c)` color them, `.opacity(a)` makes them translucent |
 
 Dots, lines, areas, ribbons, bars, rects and images say what their items

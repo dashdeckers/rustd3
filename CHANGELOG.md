@@ -123,6 +123,12 @@ The first release.
   as it was): a rule's label with its line, a rect's outline with its
   fill. Legend lines and squares of the key repeat it, the most opaque
   when several marks draw the key.
+- `Rule::span(other, [from, to])` runs a rule between two values of the
+  handle across it, x for `rule_y` and y for `rule_x`, in place of across
+  the whole plot area: a level that holds over part of the data. Both ends
+  enter that handle's fitting, as the rule's value enters its own; the
+  line stops at the plot area's edge, and its label sits along the part
+  drawn.
 - `Rule::label_size(px)` sets the size of a rule's label, the tick-label
   size by default.
 - `Theme::font(family)` sets the family of all text, `Theme::mono(family)`

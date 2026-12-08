@@ -6,12 +6,12 @@ use rustd3_core::scale;
 use rustd3_core::scheme::COLORBLIND;
 use rustd3_figure::kurbo::{Rect, Shape, Size};
 use rustd3_figure::list::{Command, List};
-use rustd3_figure::mark::{dots, span_x, span_y};
+use rustd3_figure::mark::{span_x, span_y};
 use rustd3_figure::peniko::Brush;
 use rustd3_figure::scale::Fit;
 use rustd3_figure::{Figure, Held, Target, Theme};
 
-use super::{draw, fitted, marked, solid};
+use super::{domains, draw, fitted, marked, near, solid};
 use crate::figure::{cache, resolve};
 
 /// The rectangles and paints a list's marks fill, in order.
@@ -31,27 +31,6 @@ fn filled(list: &List) -> Vec<(Rect, Brush)> {
 fn close(a: Rect, b: Rect) -> bool {
     let edges = |r: Rect| [r.x0, r.y0, r.x1, r.y1];
     near(&edges(a), &edges(b))
-}
-
-/// Whether `a` and `b` agree within 1e-9 everywhere.
-fn near(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-9)
-}
-
-/// The domains of `x` and `y` resolved for dots over [0, 1] × [0, 1] and
-/// the marks `add` puts beside them.
-fn domains(
-    add: impl FnOnce(
-        &mut rustd3_figure::Panel<'static>,
-        rustd3_figure::scale::ScaleRef<scale::Linear>,
-        rustd3_figure::scale::ScaleRef<scale::Linear>,
-    ),
-) -> [[f64; 2]; 2] {
-    let (mut fig, x, y) = fitted();
-    let panel = fig.panel(0, 0).mark(dots([(0.0, 0.0), (1.0, 1.0)], x, y));
-    add(panel, x, y);
-    let resolved = resolve(&fig, &Held::default());
-    [x, y].map(|h| resolved.get_scale(h).expect("a handle of fig").get_domain())
 }
 
 #[test]
