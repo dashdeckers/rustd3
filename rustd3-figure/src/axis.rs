@@ -330,11 +330,17 @@ impl<'a, S: Kind> Axis<'a, S> {
         }
     }
 
-    /// Draws one title for the axes on this handle and side whose panels
-    /// end on one grid line (a row's bottom, a column's left), centered on
-    /// their plot areas together, as matplotlib's `supxlabel` and
-    /// `supylabel` do for a grid. Each axis keeps its title's room. Off by
-    /// default, when each titled axis draws its own.
+    /// Draws one title for the axes with this title on this side whose
+    /// panels are neighbors on one grid line (a row's bottom, a column's
+    /// left), whatever their handles, centered on their plot areas together
+    /// past the farthest tick labels, as matplotlib's `supxlabel` and
+    /// `supylabel` do for a grid; two such axes on one side of one panel
+    /// join too. Each axis keeps its title's room. Titles that differ, or
+    /// a panel between with another axis on the side, give titles centered
+    /// on their own panels. An inner axis whose title an axis further out
+    /// on its side repeats leaves it to that axis and keeps no room for it,
+    /// as seaborn's `FacetGrid` does. Off by default, when each titled axis
+    /// draws its own.
     ///
     /// ```
     /// use rustd3_core::scale;

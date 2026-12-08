@@ -53,7 +53,9 @@ pub(crate) struct Role {
 /// is on its side. Inner axes lose their labels, and inner axes that are
 /// stacked or moved outward are not drawn. `.labels(b)` sets the labels
 /// and draws the axis whatever its place. `.keep_label(true)` keeps the
-/// title of an axis drawn without its labels.
+/// title of an axis drawn without its labels. An axis that shares its
+/// title leaves it to a panel further out whose axis on that side shares
+/// an equal one, as seaborn's `FacetGrid` titles only the outer axes.
 pub(crate) fn roles(panels: &[Panel<'_>]) -> Vec<Vec<Role>> {
     panels
         .iter()
@@ -64,13 +66,18 @@ pub(crate) fn roles(panels: &[Panel<'_>]) -> Vec<Vec<Role>> {
                 .iter()
                 .map(|a| {
                     let side = side(a.orient());
-                    let inner = inner(panels, panel, &**a);
+                    let inner = outer(panels, panel, a.orient(), |b| b.handle() == a.handle());
+                    let covered = a.shares_label()
+                        && a.title().is_some()
+                        && outer(panels, panel, a.orient(), |b| {
+                            b.shares_label() && b.title() == a.title()
+                        });
                     let outward = a.outward().is_some() || drawn[side];
                     let labeled = a.labels().unwrap_or(!inner);
                     let role = Role {
                         shown: a.labels().is_some() || !(inner && outward),
                         labeled,
-                        titled: labeled || a.keeps_label(),
+                        titled: (labeled && !covered) || a.keeps_label(),
                     };
                     drawn[side] |= role.shown;
                     role
@@ -113,12 +120,16 @@ pub(crate) fn stack<'a>(
         .collect()
 }
 
-/// Whether another of `panels`, further out on `axis`'s side of `panel`
+/// Whether another of `panels`, further out on side `orient` of `panel`
 /// (beyond its columns in rows it overlaps, for a left or right axis;
-/// beyond its rows in columns it overlaps, for a top or bottom axis),
-/// shows the same handle on that side.
-fn inner<'a>(panels: &[Panel<'a>], panel: &Panel<'a>, axis: &(dyn Draw<'a> + 'a)) -> bool {
-    let orient = axis.orient();
+/// beyond its rows in columns it overlaps, for a top or bottom axis), has
+/// an axis on that side that `like` takes.
+fn outer<'a>(
+    panels: &[Panel<'a>],
+    panel: &Panel<'a>,
+    orient: Orient,
+    like: impl Fn(&(dyn Draw<'a> + 'a)) -> bool,
+) -> bool {
     let (rows, cols) = (panel.cell().rows(), panel.cell().cols());
     let overlap = |a: &Range<usize>, b: &Range<usize>| a.start < b.end && b.start < a.end;
     panels.iter().any(|q| {
@@ -129,10 +140,7 @@ fn inner<'a>(panels: &[Panel<'a>], panel: &Panel<'a>, axis: &(dyn Draw<'a> + 'a)
             Orient::Top => overlap(&c, &cols) && r.end <= rows.start,
             Orient::Bottom => overlap(&c, &cols) && r.start >= rows.end,
         };
-        beyond
-            && q.axes()
-                .iter()
-                .any(|b| b.orient() == orient && b.handle() == axis.handle())
+        beyond && q.axes().iter().any(|b| b.orient() == orient && like(&**b))
     })
 }
 

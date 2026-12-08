@@ -303,9 +303,13 @@ group and labels each run of neighbors once, past the tick labels, and
 their keys through `Display`. An axis whose handle a panel further
 out on its side also shows is inner: it loses its tick labels and title,
 and `.keep_label(true)` keeps the title, as matplotlib's `sharex` does.
-`.share_label(true)` draws one title for the axes on its handle and side
-whose panels end on one grid line, centered on the row or column, as
-matplotlib's `supxlabel` does.
+`.share_label(true)` draws one title for the titled axes on one side whose
+panels are neighbors on one grid line and whose titles are equal, whatever
+their handle, as matplotlib's `supxlabel` and `supylabel` do for a grid.
+It is centered on the row or column, past the farthest tick labels;
+titles that differ are each centered on their own panels. In a grid,
+inner axes whose title an axis further out repeats leave it to that axis,
+as seaborn's `FacetGrid` and matplotlib's `label_outer` do.
 
 ### Marks
 

@@ -308,7 +308,7 @@ impl Layout {
                 },
             )
             .collect();
-        share(figure.panels(), &mut panels, &areas);
+        share(figure.panels(), &mut panels, &areas, text, theme);
         keep(&mut panels, &areas);
         Layout {
             areas,
@@ -392,36 +392,55 @@ fn headings(panels: &[Panel<'_>], axes: &Axes, text: &text::Cache, theme: &Theme
         .collect()
 }
 
-/// Where axes join their titles: their handle, side and grid line.
-type Line = (usize, Orient, usize);
+/// Where an axis stands: its side, its grid line and its place along it.
+type Place = (u8, usize, usize);
 
 /// Joins the titles of the axes that share them (`Axis::share_label`): of
-/// the shown, titled axes on one handle and side whose panels' cells end on
-/// one grid line, the first draws its title centered on their plot areas
-/// together, and the others keep its room and draw none.
-fn share(panels: &[Panel<'_>], laid: &mut [Laid], areas: &[Rect]) {
-    let mut runs: Vec<(Line, Vec<(usize, usize)>)> = Vec::new();
+/// the shown axes along one grid line on one side, each run of neighbors
+/// with equal titles (text and style), whatever their handles, is drawn
+/// once by the axis whose title sits farthest out (the first on a tie),
+/// centered on their plot areas together; the others keep its room and
+/// draw none. Any other panel on the line that shows an axis on that side
+/// breaks a run.
+fn share(
+    panels: &[Panel<'_>],
+    laid: &mut [Laid],
+    areas: &[Rect],
+    text: &text::Cache,
+    theme: &Theme,
+) {
+    let mut along: Vec<(Place, Option<Key>, (usize, usize))> = Vec::new();
     for (i, panel) in panels.iter().enumerate() {
         for (j, a) in panel.axes().iter().enumerate() {
             let placed = &laid[i].axes[j];
-            if !a.shares_label() || !placed.plan.shown || placed.labels.title().is_none() {
+            if !placed.plan.shown {
                 continue;
             }
             let (rows, cols) = (panel.cell().rows(), panel.cell().cols());
-            let line = match a.orient() {
-                Orient::Top => rows.start,
-                Orient::Bottom => rows.end,
-                Orient::Left => cols.start,
-                Orient::Right => cols.end,
+            let (line, at) = match a.orient() {
+                Orient::Top => (rows.start, cols.start),
+                Orient::Bottom => (rows.end, cols.start),
+                Orient::Left => (cols.start, rows.start),
+                Orient::Right => (cols.end, rows.start),
             };
-            let key = (a.handle(), a.orient(), line);
-            match runs.iter_mut().find(|(k, _)| *k == key) {
-                Some((_, run)) => run.push((i, j)),
-                None => runs.push((key, vec![(i, j)])),
-            }
+            let title = placed.labels.title().filter(|_| a.shares_label());
+            along.push(((a.orient() as u8, line, at), title.cloned(), (i, j)));
         }
     }
-    for ((_, orient, _), run) in runs {
+    // An untitled axis breaks runs only from a panel that shares no title there.
+    let titled: Vec<Place> = along
+        .iter()
+        .filter(|(_, t, _)| t.is_some())
+        .map(|a| a.0)
+        .collect();
+    along.retain(|(place, t, _)| t.is_some() || !titled.contains(place));
+    along.sort_by_key(|&(place, ..)| place);
+    let runs =
+        along.chunk_by(|(p, s, _), (q, t, _)| p.0 == q.0 && p.1 == q.1 && s.is_some() && s == t);
+    for run in runs.filter(|run| run[0].1.is_some()) {
+        let (i, j) = run[0].2;
+        let orient = panels[i].axes()[j].orient();
+        let run: Vec<(usize, usize)> = run.iter().map(|&(.., axis)| axis).collect();
         let ends = |&(i, _): &(usize, usize)| {
             let area: Rect = areas[i];
             if axis::across(orient) {
@@ -440,10 +459,18 @@ fn share(panels: &[Panel<'_>], laid: &mut [Laid], areas: &[Rect]) {
             .map(ends)
             .map(|[_, b]| b)
             .fold(f64::NEG_INFINITY, f64::max);
-        let (first, rest) = run.split_first().expect("invariant: a run has an axis");
-        let [start, _] = ends(first);
-        laid[first.0].axes[first.1].span = Some([low - start, high - start]);
-        for &(i, j) in rest {
+        let far = |&(i, j): &(usize, usize)| {
+            let placed = &laid[i].axes[j];
+            placed.plan.offset + placed.beyond(text, theme)
+        };
+        let drawn = run
+            .iter()
+            .copied()
+            .reduce(|a, b| if far(&b) > far(&a) { b } else { a })
+            .expect("invariant: a run has an axis");
+        let [start, _] = ends(&drawn);
+        laid[drawn.0].axes[drawn.1].span = Some([low - start, high - start]);
+        for &(i, j) in run.iter().filter(|&&axis| axis != drawn) {
             laid[i].axes[j].labels.untitle();
         }
     }

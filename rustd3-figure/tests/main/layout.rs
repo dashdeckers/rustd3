@@ -7,11 +7,11 @@ use rustd3_core::locale::Locale;
 use rustd3_core::scale::{self, Linear, Ticks};
 use rustd3_figure::axis::Axis;
 use rustd3_figure::check::{Element, Issue};
-use rustd3_figure::kurbo::{Rect, Size};
+use rustd3_figure::kurbo::{Affine, Rect, Size};
 use rustd3_figure::layout::{Cell, Grid, em, px};
 use rustd3_figure::list::{Command, List, part};
 use rustd3_figure::scale::ScaleRef;
-use rustd3_figure::text::{self, Key, Style, Text, anchor};
+use rustd3_figure::text::{self, Key, Style, Text, anchor, span};
 use rustd3_figure::{Figure, Held, Panel, Target, axis};
 
 use crate::figure::{cache, line, resolve};
@@ -1459,6 +1459,266 @@ fn shared_labels_are_drawn_once_centered_on_their_row_or_column() {
     assert_eq!((overflows(&alone), overflows(&shared)), (3, 0));
     let unshared = alone.draw_with(&mut cache(), size, Target::Vector, &Held::default());
     assert_eq!(runs_of(&unshared, level).len(), 2);
+}
+
+/// Panels at `cells`, on one x and one y handle or each on its own of
+/// another range, the i-th's bottom and left axes sharing titles `xs[i]`
+/// and `ys[i]`, untitled where empty.
+fn titled(
+    cells: &[(usize, usize)],
+    one: bool,
+    xs: &[&'static str],
+    ys: &[&'static str],
+) -> Figure<'static> {
+    let mut fig = Figure::new();
+    let (x, y) = (
+        fig.scale(scale::linear().domain([0.0, 10.0])),
+        fig.scale(scale::linear().domain([0.0, 10.0])),
+    );
+    for (i, &(r, c)) in cells.iter().enumerate() {
+        let top = [10.0, 250_000.0, 1.0, 0.05][i % 4];
+        let (x, y) = if one {
+            (x, y)
+        } else {
+            (
+                fig.scale(scale::linear().domain([0.0, top])),
+                fig.scale(scale::linear().domain([0.0, top])),
+            )
+        };
+        let title = |a: Axis<'static, Linear>, t: &'static str| {
+            let a = a.share_label(true);
+            if t.is_empty() { a } else { a.label(t) }
+        };
+        fig.panel(r, c)
+            .axis(title(axis::bottom(x), xs[i]))
+            .axis(title(axis::left(y), ys[i]));
+    }
+    fig
+}
+
+/// The plot areas of `fig` at `size` and the transforms of the glyph runs
+/// of each of `titles` it draws.
+fn titles_of(fig: &Figure<'_>, size: Size, titles: &[&str]) -> (Vec<Rect>, Vec<Vec<Affine>>) {
+    let areas = resolve_at(fig, size).get_plot_areas().to_vec();
+    let list = fig.draw_with(&mut cache(), size, Target::Vector, &Held::default());
+    (areas, titles.iter().map(|t| runs_of(&list, t)).collect())
+}
+
+/// Whether a run of `title` at `run`, under a horizontal axis, is centered
+/// across `on`.
+fn centered_across(title: &str, run: Affine, on: Rect) -> bool {
+    let (wide, _) = measure(title, 16.0);
+    (run.translation().x + wide / 2.0 - on.center().x).abs() < 1e-9
+}
+
+/// Whether a run of `title` at `run`, turned beside a vertical axis, is
+/// centered along `on`.
+fn centered_along(title: &str, run: Affine, on: Rect) -> bool {
+    let (tall, _) = measure(title, 16.0);
+    (run.translation().y - tall / 2.0 - on.center().y).abs() < 1e-9
+}
+
+#[test]
+fn shared_labels_join_along_a_row_whatever_their_handles() {
+    let time = "time since the start of the test run [s]";
+    let fig = titled(&[(0, 0), (0, 1), (0, 2)], false, &[time; 3], &[""; 3]);
+    let (areas, runs) = titles_of(&fig, Size::new(960.0, 480.0), &[time]);
+    let [under] = runs[0][..] else {
+        panic!("one title under the row: {runs:?}");
+    };
+    assert!(centered_across(time, under, areas[0].union(areas[2])));
+}
+
+#[test]
+fn shared_labels_join_along_a_column_whatever_their_handles() {
+    let level = "vibration RMS [m/s²]";
+    let cells = [(0, 0), (1, 0), (2, 0)];
+    let fig = titled(&cells, false, &[""; 3], &[level; 3]);
+    let (areas, runs) = titles_of(&fig, Size::new(640.0, 480.0), &[level]);
+    let [beside] = runs[0][..] else {
+        panic!("one title beside the column: {runs:?}");
+    };
+    assert!(centered_along(level, beside, areas[0].union(areas[2])));
+    // It stands past the widest tick labels, 250 000 of the middle panel,
+    // where that panel's own title would.
+    let middle = titled(&cells, false, &[""; 3], &["", level, ""]);
+    let (_, own) = titles_of(&middle, Size::new(640.0, 480.0), &[level]);
+    assert_eq!(own[0][0].translation().x, beside.translation().x);
+}
+
+#[test]
+fn shared_labels_that_differ_are_each_drawn_for_their_own_panels() {
+    let (time, distance) = ("time [s]", "distance [m]");
+    for one in [true, false] {
+        let fig = titled(
+            &[(0, 0), (0, 1), (0, 2)],
+            one,
+            &[time, time, distance],
+            &[""; 3],
+        );
+        let (areas, runs) = titles_of(&fig, Size::new(960.0, 480.0), &[time, distance]);
+        let ([t], [d]) = (&runs[0][..], &runs[1][..]) else {
+            panic!("one title each: {runs:?}");
+        };
+        assert!(centered_across(time, *t, areas[0].union(areas[1])), "{one}");
+        assert!(centered_across(distance, *d, areas[2]), "{one}");
+    }
+}
+
+#[test]
+fn shared_labels_on_one_handle_draw_as_on_their_own() {
+    // Own handles of the one handle's range, so the same tick labels.
+    let time = "time since the start of the test run [s]";
+    let size = Size::new(960.0, 480.0);
+    let row = |one: bool| {
+        let mut fig = Figure::new();
+        let x = fig.scale(scale::linear().domain([0.0, 10.0]));
+        for c in 0..3 {
+            let x = if one {
+                x
+            } else {
+                fig.scale(scale::linear().domain([0.0, 10.0]))
+            };
+            fig.panel(0, c)
+                .axis(axis::bottom(x).label(time).share_label(true));
+        }
+        titles_of(&fig, size, &[time])
+    };
+    let (areas, runs) = row(true);
+    assert_eq!(runs[0].len(), 1, "{runs:?}");
+    assert!(centered_across(time, runs[0][0], areas[0].union(areas[2])));
+    assert_eq!(row(false), (areas, runs));
+}
+
+/// The ink box of a run of `title` at `run`, turned or not.
+fn ink_box(title: &str, run: Affine) -> Rect {
+    let (wide, ascent, descent) = shape(title, 16.0);
+    run.transform_rect_bbox(Rect::new(0.0, -ascent, wide, descent))
+}
+
+#[test]
+fn a_grid_of_own_scales_titled_on_every_axis_draws_one_title_per_side() {
+    let (time, level) = ("time [s]", "level");
+    let size = Size::new(960.0, 640.0);
+    let cells = [(0, 0), (0, 1), (1, 0), (1, 1)];
+    let fig = titled(&cells, false, &[time; 4], &[level; 4]);
+    let (areas, runs) = titles_of(&fig, size, &[time, level]);
+    let ([under], [beside]) = (&runs[0][..], &runs[1][..]) else {
+        panic!("one title each: {runs:?}");
+    };
+    assert!(centered_across(time, *under, areas[2].union(areas[3])));
+    assert!(centered_along(level, *beside, areas[0].union(areas[2])));
+    let (under, beside) = (ink_box(time, *under), ink_box(level, *beside));
+    assert!(
+        under.intersect(beside).area() == 0.0,
+        "{under:?} {beside:?}"
+    );
+    // Inner axes keep no room for the titles the outer ones draw.
+    let outer = titled(
+        &cells,
+        false,
+        &["", "", time, time],
+        &[level, "", level, ""],
+    );
+    assert_eq!(areas, resolve_at(&outer, size).get_plot_areas());
+}
+
+#[test]
+fn a_grid_with_a_missing_cell_titles_the_axis_above_the_gap() {
+    let time = "time [s]";
+    let cells = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1)];
+    let fig = titled(&cells, false, &[time; 5], &[""; 5]);
+    let (areas, runs) = titles_of(&fig, Size::new(960.0, 640.0), &[time]);
+    let [gap, row] = runs[0][..] else {
+        panic!("a title above the gap and one under the row: {runs:?}");
+    };
+    assert!(centered_across(time, gap, areas[2]));
+    assert!(centered_across(time, row, areas[3].union(areas[4])));
+}
+
+#[test]
+fn shared_labels_join_only_neighbors_along_their_line() {
+    let (time, distance) = ("time [s]", "distance [m]");
+    let size = Size::new(960.0, 480.0);
+    let cells = [(0, 0), (0, 1), (0, 2)];
+    // A title between breaks the run, and so does an untitled axis.
+    for middle in [distance, ""] {
+        let fig = titled(&cells, false, &[time, middle, time], &[""; 3]);
+        let (areas, runs) = titles_of(&fig, size, &[time]);
+        let [a, b] = runs[0][..] else {
+            panic!("a title under each end: {runs:?}");
+        };
+        assert!(centered_across(time, a, areas[0]), "{middle}");
+        assert!(centered_across(time, b, areas[2]), "{middle}");
+    }
+    // A panel without an axis on the side does not.
+    let mut fig = Figure::new();
+    for c in 0..3 {
+        let x = fig.scale(scale::linear().domain([0.0, 10.0]));
+        let y = fig.scale(scale::linear().domain([0.0, 10.0]));
+        let panel = fig.panel(0, c).axis(axis::left(y));
+        if c != 1 {
+            panel.axis(axis::bottom(x).label(time).share_label(true));
+        }
+    }
+    let (areas, runs) = titles_of(&fig, size, &[time]);
+    let [under] = runs[0][..] else {
+        panic!("one title under the row: {runs:?}");
+    };
+    assert!(centered_across(time, under, areas[0].union(areas[2])));
+}
+
+#[test]
+fn shared_labels_of_equal_text_in_another_style_are_not_joined() {
+    let time = "time [s]";
+    let mut fig = Figure::new();
+    for (c, bold) in [(0, false), (1, true)] {
+        let x = fig.scale(scale::linear().domain([0.0, 10.0]));
+        let title = if bold {
+            Text::from(span(time).bold())
+        } else {
+            Text::from(time)
+        };
+        fig.panel(0, c)
+            .axis(axis::bottom(x).label(title).share_label(true));
+    }
+    let (areas, runs) = titles_of(&fig, Size::new(640.0, 480.0), &[time]);
+    assert_eq!(runs[0].len(), 2, "{runs:?}");
+    assert!(centered_across(time, runs[0][0], areas[0]));
+}
+
+#[test]
+fn a_shared_label_stands_past_the_farthest_axis_stacked_or_on_the_right() {
+    let level = "level";
+    let size = Size::new(640.0, 480.0);
+    // A column: the first panel's title beside labels up to 250 000 on its
+    // line, the second's on an axis stacked past labels up to 250 000.
+    let column = |right: bool, titled: [bool; 2]| {
+        let mut fig = Figure::new();
+        let side = |y, titled: bool| {
+            let a = if right { axis::right(y) } else { axis::left(y) }.share_label(true);
+            if titled { a.label(level) } else { a }
+        };
+        let (near, far, wide) = (
+            fig.scale(scale::linear().domain([0.0, 250_000.0])),
+            fig.scale(scale::linear().domain([0.0, 1.0])),
+            fig.scale(scale::linear().domain([0.0, 250_000.0])),
+        );
+        fig.panel(0, 0).axis(side(wide, titled[0]));
+        fig.panel(1, 0)
+            .axis(side(near, false))
+            .axis(side(far, titled[1]));
+        let [run] = titles_of(&fig, size, &[level]).1[0][..] else {
+            panic!("one title");
+        };
+        run.translation().x
+    };
+    for right in [false, true] {
+        let (beside, stacked) = (column(right, [true, false]), column(right, [false, true]));
+        let out = if right { 1.0 } else { -1.0 };
+        assert!(out * (stacked - beside) > 0.0, "{stacked} {beside}");
+        assert_eq!(column(right, [true, true]), stacked, "{right}");
+    }
 }
 
 #[test]

@@ -187,12 +187,7 @@ impl Placed {
             shaped.place(list, at, notation(orient), 0.0);
         }
         if let Some(title) = labels.title.as_ref().and_then(|key| get(text, key)) {
-            let raise = if across(orient) {
-                labels.raise(text, theme)
-            } else {
-                0.0
-            };
-            let beyond = gap + extent + raise + theme.label_pad();
+            let beyond = self.beyond(text, theme);
             let angle = if across(orient) { 0.0 } else { -FRAC_PI_2 };
             let v = match orient {
                 Orient::Bottom | Orient::Right => text::anchor::Vertical::Top,
@@ -205,6 +200,20 @@ impl Placed {
             let [a, b] = self.span.unwrap_or([0.0, length]);
             title.place(list, spine.at((a + b) / 2.0, beyond), anchor, angle);
         }
+    }
+
+    /// How far past the axis line its title sits: a label pad past its tick
+    /// labels, group labels and, beside a horizontal axis, offset label.
+    pub(crate) fn beyond(&self, text: &text::Cache, theme: &Theme) -> f64 {
+        let labels = &self.labels;
+        let raise = if across(labels.orient) {
+            labels.raise(text, theme)
+        } else {
+            0.0
+        };
+        let gap = theme.tick() + theme.tick_pad();
+        let extent = labels.extent(text) + labels.grouped(text, theme);
+        gap + extent + raise + theme.label_pad()
     }
 
     /// Appends the group labels and their lines to `list`, `beyond` px
