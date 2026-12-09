@@ -47,7 +47,7 @@ mod thin;
 mod threads;
 mod visible;
 // The wheel figure: its example draws benchkit's gallery figure.
-#[cfg(all(feature = "fonts", feature = "pdf", feature = "raster"))]
+#[cfg(all(feature = "fonts", feature = "raster"))]
 mod wheels;
 
 // The example figures, so the snapshots and the thinning spot checks draw
