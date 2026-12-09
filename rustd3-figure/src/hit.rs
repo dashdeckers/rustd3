@@ -274,11 +274,11 @@ impl Figure<'_> {
     /// let r = fig.resolve(Size::new(640.0, 480.0), &mut cache, &Held::default(), Target::Vector);
     /// let index = fig.hits(&r, &mut cache);
     /// let area = r.get_plot_areas()[0];
-    /// let at = Point::new(area.x0 + 0.25 * area.width(), area.center().y);
+    /// let at = Point::new(area.x0 + 0.2 * area.width(), area.center().y);
     /// let read = fig.read(&r, &index, at).expect("inside the plot area");
-    /// assert_eq!((read.label.as_deref(), read.text.as_deref()), (Some("speed"), Some("2.5")));
+    /// assert_eq!((read.label.as_deref(), read.text.as_deref()), (Some("speed"), Some("2")));
     /// let level = &read.readings[0];
-    /// assert_eq!((level.label.as_deref(), level.text.as_deref()), (Some("level"), Some("25")));
+    /// assert_eq!((level.label.as_deref(), level.text.as_deref()), (Some("level"), Some("20")));
     /// # }
     /// ```
     #[must_use]
