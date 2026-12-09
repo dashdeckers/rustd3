@@ -5,7 +5,7 @@
 /// A plot-area edge on the device-pixel grid: `round(x·s) / s`.
 ///
 /// ```
-/// use rustd3_figure::raster::snap;
+/// use rustd3_figure::list::snap;
 ///
 /// assert_eq!(snap::edge(10.3, 1.5), 10.0);
 /// ```
@@ -26,7 +26,7 @@ pub fn width(w: f64, scale: f64) -> f64 {
 /// `round(x·s) / s` when it is even.
 ///
 /// ```
-/// use rustd3_figure::raster::snap;
+/// use rustd3_figure::list::snap;
 ///
 /// assert_eq!(snap::line(10.3, 1.0, 2.0), 10.5);
 /// ```

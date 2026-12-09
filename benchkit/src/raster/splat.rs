@@ -150,8 +150,7 @@ impl<'a> Plan<'a> {
                 | Command::Stroke { .. }
                 | Command::Markers { .. }
                 | Command::Glyphs(_)
-                | Command::Image { .. }
-                | _ => {
+                | Command::Image { .. } => {
                     run.commands.push(i);
                     if let Some(b) = visible(i) {
                         let d = cell.transform_rect_bbox(b).expand();
@@ -297,8 +296,7 @@ impl Run {
             | Command::Stroke { .. }
             | Command::Markers { .. }
             | Command::Glyphs(_)
-            | Command::Image { .. }
-            | _ => d,
+            | Command::Image { .. } => d,
         });
         commands.extend((0..depth).map(|_| Command::Pop));
         let sub = List {

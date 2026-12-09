@@ -68,8 +68,7 @@ fn commands(list: &List) -> (Vec<&BezPath>, Vec<(&BezPath, f64, bool)>) {
             | Command::Glyphs(_)
             | Command::Image { .. }
             | Command::Push { .. }
-            | Command::Pop
-            | _ => panic!("unexpected command {command:?}"),
+            | Command::Pop => panic!("unexpected command {command:?}"),
         }
     }
     (fills, strokes)

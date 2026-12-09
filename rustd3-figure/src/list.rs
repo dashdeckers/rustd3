@@ -14,6 +14,7 @@ mod paints;
 pub mod part;
 pub(crate) mod parts;
 mod run;
+pub mod snap;
 
 use std::ops::Range;
 
@@ -25,7 +26,7 @@ pub use error::Error;
 use kurbo::{Cap, Join, Rect, Size};
 pub use outline::Outlines;
 pub use paints::Paints;
-pub use parts::{Cell, Cells, cells};
+pub use parts::{Cell, Cells, cells, hash};
 use peniko::{Brush, Color, FontData};
 pub use run::{Glyph, GlyphRun};
 use rustd3_core::color::Rgb;

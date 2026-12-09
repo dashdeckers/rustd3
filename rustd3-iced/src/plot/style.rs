@@ -100,8 +100,6 @@ fn look(list: &List, command: &Command) -> u64 {
             });
         }
         Command::Pop => h.tag(7),
-        // `Command` is #[non_exhaustive] in rustd3-figure.
-        _ => h.tag(8),
     }
     h.0
 }

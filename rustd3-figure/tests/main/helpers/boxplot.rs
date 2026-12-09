@@ -125,11 +125,9 @@ fn commands(list: &List) -> (Vec<&BezPath>, Vec<&BezPath>, Vec<&[Point]>) {
             Command::Fill { path, .. } => fills.push(path),
             Command::Stroke { path, .. } => strokes.push(path),
             Command::Markers { at, .. } => markers.push(at.as_slice()),
-            Command::Glyphs(_)
-            | Command::Image { .. }
-            | Command::Push { .. }
-            | Command::Pop
-            | _ => panic!("unexpected command {command:?}"),
+            Command::Glyphs(_) | Command::Image { .. } | Command::Push { .. } | Command::Pop => {
+                panic!("unexpected command {command:?}")
+            }
         }
     }
     (fills, strokes, markers)

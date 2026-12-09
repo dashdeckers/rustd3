@@ -869,9 +869,7 @@ fn tile_geometry() -> Row {
                 Command::Fill { .. }
                 | Command::Markers { .. }
                 | Command::Glyphs(_)
-                | Command::Image { .. }
-                // `Command` is #[non_exhaustive] in rustd3-figure.
-                | _ => continue,
+                | Command::Image { .. } => continue,
             };
             if !bounds
                 .get(i)

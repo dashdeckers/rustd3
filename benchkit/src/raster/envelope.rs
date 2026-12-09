@@ -179,8 +179,7 @@ pub fn outlines(list: &List, area: Rect, k: f64) -> Vec<Outline> {
             | Command::Stroke { .. }
             | Command::Markers { .. }
             | Command::Glyphs(_)
-            | Command::Image { .. }
-            | _ => {}
+            | Command::Image { .. } => {}
         }
     }
     out

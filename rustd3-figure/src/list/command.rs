@@ -8,7 +8,6 @@ use crate::list::{Clip, GlyphRun, Paints};
 /// One drawing operation. Paints (gradients, images) are positioned in the
 /// space of the group the command is in, for markers and glyph runs too.
 #[derive(Debug, Clone, PartialEq)]
-#[non_exhaustive]
 pub enum Command {
     /// A path filled under the nonzero rule.
     Fill {

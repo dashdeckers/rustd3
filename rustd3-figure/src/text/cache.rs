@@ -129,14 +129,15 @@ impl Cache {
 
     /// Every cached label: shaped, or typst's error.
     #[cfg(feature = "fonts")]
-    pub(crate) fn entries(&self) -> impl Iterator<Item = (&Key, Result<&Shaped, &Error>)> {
+    pub fn entries(&self) -> impl Iterator<Item = (&Key, Result<&Shaped, &Error>)> {
         self.entries
             .iter()
             .map(|(key, entry)| (key, entry.shaped.as_ref().map(|shaped| &**shaped)))
     }
 
     /// The faces labels are shaped with.
-    pub(crate) fn fonts(&self) -> &Fonts {
+    #[must_use]
+    pub fn fonts(&self) -> &Fonts {
         &self.fonts
     }
 

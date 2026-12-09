@@ -68,7 +68,7 @@ impl Outlines {
 
     /// A run's glyphs as one path in its group's space, each outline
     /// placed by [`place`]; a glyph without an outline adds nothing.
-    pub(crate) fn run(&mut self, fonts: &[FontData], run: &GlyphRun) -> BezPath {
+    pub fn run(&mut self, fonts: &[FontData], run: &GlyphRun) -> BezPath {
         let mut path = BezPath::new();
         let Some(font) = fonts.get(run.font) else {
             return path;

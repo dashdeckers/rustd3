@@ -673,8 +673,7 @@ fn overscan_extends_the_view() {
             | Command::Glyphs(_)
             | Command::Image { .. }
             | Command::Push { .. }
-            | Command::Pop
-            | _ => None,
+            | Command::Pop => None,
         })
     };
     assert_eq!(clip(&plain), Some(Rect::new(0.0, 0.0, w, h)));
@@ -707,8 +706,7 @@ fn overscan_extends_the_view() {
                 | Command::Glyphs(_)
                 | Command::Image { .. }
                 | Command::Push { .. }
-                | Command::Pop
-                | _ => 0,
+                | Command::Pop => 0,
             })
             .sum()
     };

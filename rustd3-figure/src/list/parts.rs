@@ -537,7 +537,7 @@ impl Fnv {
 /// 64-bit word per step. A part drawn again from equal data hashes
 /// equally. Parts are in order and inside the commands, as a figure builds
 /// them.
-pub(crate) fn hash(list: &mut List) {
+pub fn hash(list: &mut List) {
     let mut open: Vec<&Command> = Vec::new();
     let mut followed = 0;
     let hashes: Vec<u64> = list

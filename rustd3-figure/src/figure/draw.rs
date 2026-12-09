@@ -115,7 +115,7 @@ impl Figure<'_> {
                 .reduce(|a, b| a.union(b))
                 .unwrap_or(Rect::ZERO);
         }
-        list::parts::hash(&mut list);
+        list::hash(&mut list);
         list
     }
 }

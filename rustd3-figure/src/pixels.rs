@@ -4,7 +4,7 @@ use peniko::{ImageAlphaType, ImageData, ImageFormat};
 
 /// The pixels as straight (un-premultiplied) RGBA; the error names a pixel
 /// format this crate does not know.
-pub(crate) fn straight(image: &ImageData) -> Result<Vec<u8>, &'static str> {
+pub fn straight(image: &ImageData) -> Result<Vec<u8>, &'static str> {
     let mut rgba = rgba(image)?;
     if image.alpha_type == ImageAlphaType::AlphaPremultiplied {
         for px in rgba.as_chunks_mut::<4>().0 {

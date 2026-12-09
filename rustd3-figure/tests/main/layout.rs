@@ -1940,7 +1940,7 @@ fn raster_targets_put_plot_area_edges_and_hairlines_on_device_pixels() {
         for (a, v) in areas.iter().zip(&vector) {
             for (edge, raw) in [(a.x0, v.x0), (a.y0, v.y0), (a.x1, v.x1), (a.y1, v.y1)] {
                 assert!(whole(edge, scale), "{edge} at {scale}");
-                assert_eq!(edge, rustd3_figure::raster::snap::edge(raw, scale));
+                assert_eq!(edge, rustd3_figure::list::snap::edge(raw, scale));
             }
         }
         assert_layout(&fig, size, target, &[(0, 0), (0, 1), (1, 0), (1, 1)]);

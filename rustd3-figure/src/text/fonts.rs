@@ -135,7 +135,7 @@ impl Fonts {
     /// face is the first in fallback order, and its metrics are read as
     /// typst reads them (the OS/2 typographic metrics, else hhea's). Both
     /// are 0 without faces.
-    pub(crate) fn line(&self, size: f64) -> [f64; 2] {
+    pub fn line(&self, size: f64) -> [f64; 2] {
         self.line.map(|em| em * size)
     }
 }

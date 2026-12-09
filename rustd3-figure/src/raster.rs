@@ -1,7 +1,6 @@
 //! Raster outputs. The list is rendered by vello_cpu at any scale and over
 //! any area (feature `raster`), encoded as PNG (`png`), or rendered by the
-//! tiny-skia fallback (`tiny-skia`). The `snap` module holds the
-//! device-pixel snapping helpers raster targets lay out with.
+//! tiny-skia fallback (`tiny-skia`).
 
 #[cfg(feature = "raster")]
 mod cull;
@@ -9,7 +8,6 @@ mod cull;
 pub mod png;
 #[cfg(feature = "tiny-skia")]
 pub mod skia;
-pub mod snap;
 #[cfg(feature = "raster")]
 mod splat;
 #[cfg(feature = "raster")]

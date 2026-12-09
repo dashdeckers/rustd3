@@ -3,13 +3,13 @@
 
 use kurbo::{Point, Rect};
 
-use crate::raster::snap;
+use crate::list::snap;
 use crate::target::Target;
 
 /// How a target lays plot-area edges and hairlines (axis lines, ticks,
 /// borders, rules) on its pixel grid: raster targets put edges on device
 /// pixel boundaries and hairlines on whole device pixels
-/// ([`raster::snap`](crate::raster::snap)); vector output keeps both as
+/// ([`list::snap`](crate::list::snap)); vector output keeps both as
 /// they are. A mark reads the target's from [`Ctx::snap`](crate::mark::Ctx::snap).
 ///
 /// ```

@@ -7,7 +7,7 @@ mod splat;
 #[cfg(feature = "raster")]
 pub mod vello;
 
-use rustd3_figure::raster::snap;
+use rustd3_figure::list::snap;
 
 #[test]
 fn edges_snap_to_the_device_pixel_grid() {

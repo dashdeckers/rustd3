@@ -93,8 +93,9 @@ impl Key {
 
     /// The label's own markup, as [`Text::typst`] wrote it: the snippet
     /// inside its style.
+    #[must_use]
     #[cfg(feature = "fonts")]
-    pub(crate) fn markup(&self) -> &str {
+    pub fn markup(&self) -> &str {
         // The snippet is `#align(…, box(text(…, fill: rgb(…))[markup]))`,
         // with `{show raw: …; …}` around the text for a mono family: the
         // first ")[" closes the style and the last ']' the markup.

@@ -1131,9 +1131,7 @@ impl State {
                         | Command::Glyphs(_)
                         | Command::Image { .. }
                         | Command::Push { .. }
-                        | Command::Pop
-                        // `Command` is #[non_exhaustive] in rustd3-figure.
-                        | _ => false,
+                        | Command::Pop => false,
                     })
             })
             .collect();
