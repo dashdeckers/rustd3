@@ -6,29 +6,32 @@ use kurbo::{Affine, BezPath, PathEl};
 
 /// A coordinate in px: two places, trailing zeros and point trimmed, `-0`
 /// printed as `0`.
-pub(crate) fn px(v: f64) -> String {
+#[must_use]
+pub fn px(v: f64) -> String {
     fixed(v, 2)
 }
 
 /// A coefficient, scale, offset or opacity: four places, trimmed alike.
-pub(crate) fn unit(v: f64) -> String {
+#[must_use]
+pub fn unit(v: f64) -> String {
     fixed(v, 4)
 }
 
 /// A scale that may be small, such as a glyph run's size / 1000: six
 /// places, trimmed alike.
-pub(crate) fn fine(v: f64) -> String {
+#[must_use]
+pub fn fine(v: f64) -> String {
     fixed(v, 6)
 }
 
 /// `matrix(a b c d e f)`, coefficients through [`unit`].
-pub(crate) fn matrix(t: Affine) -> String {
+pub fn matrix(t: Affine) -> String {
     let [a, b, c, d, e, f] = t.as_coeffs().map(unit);
     format!("matrix({a} {b} {c} {d} {e} {f})")
 }
 
 /// Path data with every coordinate formatted by `number`: `M0,0L10,0Z`.
-pub(crate) fn path(p: &BezPath, number: fn(f64) -> String) -> String {
+pub fn path(p: &BezPath, number: fn(f64) -> String) -> String {
     let mut d = String::new();
     for el in p.elements() {
         let (letter, points) = match *el {

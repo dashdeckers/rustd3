@@ -14,12 +14,10 @@ use crate::cache::Cache;
 #[cfg(feature = "fonts")]
 use crate::figure::{Figure, Held};
 #[cfg(feature = "fonts")]
-use crate::list::{Bounds, Outlines};
+use crate::list::{self, Bounds, Outlines};
 use crate::raster;
 #[cfg(feature = "fonts")]
 use crate::target::Target;
-#[cfg(feature = "fonts")]
-use crate::text;
 
 /// The longest side of a GIF, in device px: its sizes are `u16`.
 #[cfg(feature = "fonts")]
@@ -154,7 +152,7 @@ impl<W: std::io::Write> Writer<W> {
     /// [`Error::Raster`] for a frame that cannot be rendered, [`Error::Io`]
     /// or [`Error::Encoding`] when it cannot be written.
     pub fn frame(&mut self, fig: &Figure<'_>, delay: Duration) -> Result<(), Error> {
-        if text::channels(fig.get_theme().get_background())[3] < u8::MAX {
+        if list::channels(fig.get_theme().get_background())[3] < u8::MAX {
             return Err(Error::Translucent);
         }
         let target = Target::File { scale: self.scale };

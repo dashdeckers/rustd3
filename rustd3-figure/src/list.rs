@@ -8,6 +8,7 @@ mod clip;
 mod command;
 pub mod dump;
 mod error;
+pub mod number;
 mod outline;
 mod paints;
 pub mod part;
@@ -28,8 +29,6 @@ pub use parts::{Cell, Cells, cells};
 use peniko::{Brush, Color, FontData};
 pub use run::{Glyph, GlyphRun};
 use rustd3_core::color::Rgb;
-
-use crate::text;
 
 /// A drawing list: what a figure draws, in logical px, for any backend.
 ///
@@ -102,11 +101,19 @@ pub const fn stroke(width: f64) -> kurbo::Stroke {
         .with_miter_limit(4.0)
 }
 
+/// `color`'s channels and opacity as 0–255 integers, rounded and clamped.
+#[must_use]
+pub fn channels(color: Rgb) -> [u8; 4] {
+    let c = color.clamp();
+    // `clamp` leaves every value a whole number in 0..=255 or in [0, 1].
+    [c.r, c.g, c.b, (c.opacity * 255.0).round()].map(|v| v as u8)
+}
+
 /// A solid brush of `color`, its channels rounded to 8 bits: the paint of
 /// every fill and stroke the figure's own marks append, so a custom mark's
 /// commands in the same color render, and hash, as theirs do.
 #[must_use]
 pub fn brush(color: Rgb) -> Brush {
-    let [r, g, b, a] = text::channels(color);
+    let [r, g, b, a] = channels(color);
     Brush::Solid(Color::from_rgba8(r, g, b, a))
 }

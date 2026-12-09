@@ -17,7 +17,7 @@ use crate::mark::channel::Channel;
 use crate::mark::color::{Alpha, Color};
 use crate::mark::{Ctx, Error, Mark, Words, across, at, clamped, faded, positive, told, within};
 use crate::scale::{Kind, Paint, Position, ScaleRef};
-use crate::{hit, path, text};
+use crate::{hit, path};
 
 /// How closely a dot's circle, or a hollow dot's outline, follows the true
 /// shape, in px.
@@ -625,7 +625,7 @@ fn paints(colors: impl Iterator<Item = Rgb>) -> Paints {
     let mut table: Vec<Brush> = Vec::new();
     let index = colors
         .map(|c| {
-            *seen.entry(text::channels(c)).or_insert_with(|| {
+            *seen.entry(list::channels(c)).or_insert_with(|| {
                 table.push(list::brush(c));
                 u32::try_from(table.len() - 1).expect("invariant: fewer than 2^32 distinct colors")
             })

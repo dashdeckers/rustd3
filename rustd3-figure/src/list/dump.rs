@@ -6,8 +6,7 @@ use std::fmt::Write;
 use kurbo::{Cap, Join, Shape};
 use peniko::{Brush, Extend, Gradient, GradientKind};
 
-use crate::list::{Clip, Command, List};
-use crate::svg::number;
+use crate::list::{Clip, Command, List, number};
 
 /// What a dump shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

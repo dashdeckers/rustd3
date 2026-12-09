@@ -7,8 +7,8 @@ use peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
 use rustd3_core::color::Rgb;
 
 use crate::colorbar::{Ramp, Samples};
+use crate::list;
 use crate::scale::{Kind, Paint};
-use crate::text;
 
 /// Image rows per px of bar for bins of unequal widths: their edges fall
 /// within an eighth of a px of where the scale puts them.
@@ -139,7 +139,7 @@ impl Strip {
         } else {
             Box::new(rows.iter())
         };
-        let rgba: Vec<u8> = ordered.flat_map(|c| text::channels(*c)).collect();
+        let rgba: Vec<u8> = ordered.flat_map(|c| list::channels(*c)).collect();
         Some(ImageData {
             data: Blob::new(Arc::new(rgba)),
             format: ImageFormat::Rgba8,
@@ -256,13 +256,13 @@ mod tests {
         let across = rows(&image);
         for (j, row) in across.iter().enumerate() {
             let t = (j as f64 + 0.5) / 300.0;
-            assert_eq!(*row, text::channels(s.apply(t * 80.0)), "row {j}");
+            assert_eq!(*row, list::channels(s.apply(t * 80.0)), "row {j}");
         }
         // Device px 37's center is the edge between entries 31 and 32: d3's
         // floor takes 32.
         assert_eq!(
             across[37],
-            text::channels(rustd3_core::scheme::viridis(32.0 / 256.0))
+            list::channels(rustd3_core::scheme::viridis(32.0 / 256.0))
         );
         let sample = [3.0, 6.0, 7.0, 8.0, 8.0, 10.0, 13.0, 15.0, 16.0, 20.0];
         let q = scale::quantile(sample, colors(4));

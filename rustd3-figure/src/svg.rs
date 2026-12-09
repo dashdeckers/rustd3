@@ -3,7 +3,6 @@
 //! every run, or on request as `<text>`.
 
 mod base64;
-pub(crate) mod number;
 mod paint;
 
 use std::collections::BTreeSet;
@@ -12,7 +11,7 @@ use std::fmt::Write;
 use kurbo::{Affine, BezPath, Cap, Join, Point, Rect, Shape};
 use peniko::{Brush, FontData, ImageData};
 
-use crate::list::{self, Clip, Command, GlyphRun, List, Outlines, Paints};
+use crate::list::{self, Clip, Command, GlyphRun, List, Outlines, Paints, number};
 use crate::lower::Caps;
 use crate::pixels;
 

@@ -6,10 +6,10 @@ use std::sync::Arc;
 use peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
 
 use crate::figure::Fits;
-use crate::list::{Command, List};
+use crate::hit;
+use crate::list::{self, Command, List};
 use crate::mark::{Ctx, Error, Mark, Words, told};
 use crate::scale::{Paint, Position, ScaleRef};
-use crate::{hit, text};
 
 /// A raster heatmap: one pixel per cell of a [`Grid`], colored through a
 /// handle and stretched over the grid's extent with nearest sampling.
@@ -245,7 +245,7 @@ where
             let row = up.cell(k);
             for j in across.first..across.last {
                 let v = self.grid.values[row * self.grid.cols + across.cell(j)];
-                rgba.extend(palette.paint(&v).map_or([0; 4], text::channels));
+                rgba.extend(palette.paint(&v).map_or([0; 4], list::channels));
             }
         }
         let side = |n: usize| {

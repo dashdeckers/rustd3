@@ -36,6 +36,8 @@ pub use shaped::Shaped;
 pub use span::{Span, span};
 pub use style::Style;
 
+use crate::list;
+
 /// A label's text: literal spans and raw typst markup, in order.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Text {
@@ -170,16 +172,9 @@ fn literal(text: &str) -> String {
     out
 }
 
-/// `color`'s channels and opacity as 0–255 integers, rounded and clamped.
-pub(crate) fn channels(color: Rgb) -> [u8; 4] {
-    let c = color.clamp();
-    // `clamp` leaves every value a whole number in 0..=255 or in [0, 1].
-    [c.r, c.g, c.b, (c.opacity * 255.0).round()].map(|v| v as u8)
-}
-
 /// `color` as typst: `rgb("#rrggbb")` when opaque, else `rgb(r, g, b, a)`.
 fn rgb(color: Rgb) -> String {
-    match channels(color) {
+    match list::channels(color) {
         [r, g, b, 255] => format!("rgb(\"#{r:02x}{g:02x}{b:02x}\")"),
         [r, g, b, a] => format!("rgb({r}, {g}, {b}, {a})"),
     }

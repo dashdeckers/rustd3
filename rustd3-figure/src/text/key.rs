@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use peniko::Color;
 
-use crate::text::{Style, Text, anchor, channels, literal};
+use crate::list::channels;
+use crate::text::{Style, Text, anchor, literal};
 
 /// A label as typst sets it: its text with font family, size, weight,
 /// color and line alignment, as one typst snippet. Equal snippets shape
