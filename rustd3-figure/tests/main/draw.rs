@@ -126,7 +126,8 @@ fn figures_equal_renders_what_dumps_leave_out() {
 fn svg_of_scatter() {
     let list =
         scatter::scatter(300).draw_with(&mut cache(), SIZE, Target::Vector, &Held::default());
-    let lowered = lower::lower(&list, svg::CAPS).expect("the scatter lowers");
+    let lowered =
+        lower::lower(&list, svg::CAPS, rustd3_figure::raster::SWEEP).expect("the scatter lowers");
     assert!(lowered.warnings.is_empty());
     let svg = svg::write(&lowered.list, &svg::Options::default()).expect("SVG takes the list");
     let store = rustd3_testkit::snapshot::Store::new(concat!(
@@ -151,7 +152,8 @@ fn save_svg_writes_the_lowered_vector_draw() {
     let written = std::fs::read_to_string(&path).expect("the file reads back");
     std::fs::remove_file(&path).expect("the file is removed");
     assert!(warnings.is_empty());
-    let lowered = lower::lower(&fig.draw(SIZE), svg::CAPS).expect("the scatter lowers");
+    let lowered = lower::lower(&fig.draw(SIZE), svg::CAPS, rustd3_figure::raster::SWEEP)
+        .expect("the scatter lowers");
     let svg = svg::write(&lowered.list, &svg::Options::default()).expect("SVG takes the list");
     assert_eq!(written, svg);
 }

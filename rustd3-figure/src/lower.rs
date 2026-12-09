@@ -10,7 +10,7 @@
 //! use rustd3_figure::lower::{self, Caps};
 //!
 //! let list = List { size: Size::new(10.0, 10.0), ..List::default() };
-//! let lowered = lower::lower(&list, Caps::ALL)?;
+//! let lowered = lower::lower(&list, Caps::ALL, None)?;
 //! assert!(lowered.warnings.is_empty());
 //! # Ok::<(), rustd3_figure::list::Error>(())
 //! ```
@@ -49,6 +49,10 @@ impl Caps {
     };
 }
 
+/// Draws a list at one device px per list px as straight RGBA, row-major;
+/// `None` when it cannot.
+pub type Raster = fn(&List) -> Option<Vec<u8>>;
+
 /// A lowered list and what it could not draw faithfully.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lowered {
@@ -65,8 +69,8 @@ pub struct Lowered {
 /// - without `markers`, each point of a markers command becomes a fill;
 /// - without `sweep`, a fill or stroke with a sweep gradient becomes a
 ///   group clipped to what it covers, holding an image of the gradient
-///   rendered by vello_cpu at 2 px per list px
-///   ([`Warning::SweepRasterized`]). Without the `raster` feature it takes
+///   rendered by `raster` at 2 px per list px
+///   ([`Warning::SweepRasterized`]). Without `raster` it takes
 ///   the gradient's middle stop as a solid paint instead
 ///   ([`Warning::SweepFlattened`]). Glyph runs and markers painted with a
 ///   sweep become fills first;
@@ -79,7 +83,7 @@ pub struct Lowered {
 /// # Errors
 ///
 /// The [`list::Error`] of [`list::check`] for a list that fails it.
-pub fn lower(list: &List, caps: Caps) -> Result<Lowered, list::Error> {
+pub fn lower(list: &List, caps: Caps, raster: Option<Raster>) -> Result<Lowered, list::Error> {
     list::check(list)?;
     let mut outlines = Outlines::default();
     let mut commands = Vec::with_capacity(list.commands.len());
@@ -127,7 +131,7 @@ pub fn lower(list: &List, caps: Caps) -> Result<Lowered, list::Error> {
         let first = commands.len();
         for c in expanded {
             if !caps.sweep && sweep::painted(&c) {
-                if let Some(warning) = sweep::lower(c, to_list, &mut commands, i) {
+                if let Some(warning) = sweep::lower(c, to_list, &mut commands, i, raster) {
                     push_once(&mut warnings, warning);
                 }
             } else {

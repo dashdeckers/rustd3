@@ -32,7 +32,7 @@
 //!     .axis(axis::left(y).label("y"));
 //! // The drawing list every backend renders: here SVG, as `save_svg` writes it.
 //! let list = fig.draw(Size::new(480.0, 320.0));
-//! let lowered = lower::lower(&list, svg::CAPS)?;
+//! let lowered = lower::lower(&list, svg::CAPS, rustd3_figure::raster::SWEEP)?;
 //! let svg = svg::write(&lowered.list, &svg::Options::default())?;
 //! assert!(svg.starts_with("<svg"));
 //! # }

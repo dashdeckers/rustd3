@@ -343,7 +343,7 @@ fn lowering_the_markers_grows_the_list_by_5588_commands() {
         markers: false,
         ..Caps::ALL
     };
-    let lowered = lower::lower(&list, caps).expect("a valid list");
+    let lowered = lower::lower(&list, caps, rustd3_figure::raster::SWEEP).expect("a valid list");
     assert!(lowered.warnings.is_empty());
     assert_eq!(
         (list.commands.len(), lowered.list.commands.len()),
@@ -357,7 +357,8 @@ fn the_wheel_list_and_svg_match_their_snapshots() {
     let (_, list) = drawn(&wheel_figure(false));
     let dump = list::dump(&list, list::dump::Options::default().glyphs(true));
     store.check("wheels.txt", &dump);
-    let lowered = lower::lower(&list, svg::CAPS).expect("a valid list");
+    let lowered =
+        lower::lower(&list, svg::CAPS, rustd3_figure::raster::SWEEP).expect("a valid list");
     let svg = svg::write(&lowered.list, &svg::Options::default()).expect("a valid list");
     store.check("wheels.svg", &svg);
 }

@@ -40,7 +40,7 @@ fn markers_become_one_fill_per_point() {
         markers: false,
         ..Caps::ALL
     };
-    let lowered = lower::lower(&list, caps).unwrap();
+    let lowered = lower::lower(&list, caps, rustd3_figure::raster::SWEEP).unwrap();
     assert_eq!(lowered.list.commands.len(), 10 - 3 + 60);
     assert!(lowered.warnings.is_empty());
     assert_eq!(
@@ -56,7 +56,7 @@ fn markers_become_one_fill_per_point() {
 #[test]
 fn everything_a_backend_draws_is_left_as_it_is() {
     let list = sink::with_sweep();
-    let lowered = lower::lower(&list, Caps::ALL).unwrap();
+    let lowered = lower::lower(&list, Caps::ALL, rustd3_figure::raster::SWEEP).unwrap();
     assert_eq!(lowered.list, list);
     assert!(lowered.warnings.is_empty());
 }
@@ -68,7 +68,7 @@ fn glyph_runs_become_one_fill_each() {
         glyphs: false,
         ..Caps::ALL
     };
-    let lowered = lower::lower(&list, caps).unwrap();
+    let lowered = lower::lower(&list, caps, rustd3_figure::raster::SWEEP).unwrap();
     assert_eq!(lowered.list.commands.len(), list.commands.len());
     let fills = lowered.list.commands[15..]
         .iter()
@@ -108,7 +108,7 @@ fn lower_leaves_path_clips_in_place_without_clip_paths() {
         clip_paths: false,
         ..Caps::ALL
     };
-    let lowered = lower::lower(&list, caps).unwrap();
+    let lowered = lower::lower(&list, caps, rustd3_figure::raster::SWEEP).unwrap();
     assert_eq!(lowered.list.commands[1], list.commands[1]);
     assert_eq!(lowered.list, list);
     assert_eq!(lowered.warnings, [Warning::UnsupportedClip { command: 1 }]);
@@ -121,7 +121,7 @@ fn parts_follow_their_commands() {
         markers: false,
         ..Caps::ALL
     };
-    let lowered = lower::lower(&list, caps).unwrap();
+    let lowered = lower::lower(&list, caps, rustd3_figure::raster::SWEEP).unwrap();
     let ranges: Vec<_> = lowered
         .list
         .parts
@@ -140,7 +140,7 @@ fn a_list_that_fails_check_is_not_lowered() {
         ..List::default()
     };
     assert_eq!(
-        lower::lower(&list, Caps::ALL),
+        lower::lower(&list, Caps::ALL, rustd3_figure::raster::SWEEP),
         Err(list::Error::UnmatchedPop { command: 0 })
     );
 }
@@ -160,7 +160,7 @@ mod raster {
     #[test]
     fn a_sweep_becomes_an_image_clipped_to_its_path() {
         let list = sink::with_sweep();
-        let lowered = lower::lower(&list, svg::CAPS).unwrap();
+        let lowered = lower::lower(&list, svg::CAPS, rustd3_figure::raster::SWEEP).unwrap();
         assert_eq!(
             lowered.warnings,
             [Warning::SweepRasterized { command: SWEEP }]
@@ -200,7 +200,8 @@ mod raster {
             sweep: false,
             ..Caps::ALL
         };
-        let lowered = lower::lower(&sink::with_sweep(), caps).unwrap();
+        let lowered =
+            lower::lower(&sink::with_sweep(), caps, rustd3_figure::raster::SWEEP).unwrap();
         assert_eq!(
             lowered.warnings,
             [
@@ -220,7 +221,7 @@ mod raster {
             sweep: false,
             clip_paths: true,
         };
-        let lowered = lower::lower(&list, caps).unwrap();
+        let lowered = lower::lower(&list, caps, rustd3_figure::raster::SWEEP).unwrap();
         assert_eq!(lowered.warnings.len(), 1);
         let d = diff(&whole(&lowered.list, 2.0), &whole(&list, 2.0));
         assert!(
@@ -237,7 +238,12 @@ mod raster {
 fn without_raster_a_sweep_takes_its_middle_stop() {
     use rustd3_figure::peniko::{Brush, Color};
 
-    let lowered = lower::lower(&sink::with_sweep(), rustd3_figure::svg::CAPS).unwrap();
+    let lowered = lower::lower(
+        &sink::with_sweep(),
+        rustd3_figure::svg::CAPS,
+        rustd3_figure::raster::SWEEP,
+    )
+    .unwrap();
     assert_eq!(lowered.warnings, [Warning::SweepFlattened { command: 14 }]);
     let Command::Fill { paint, .. } = &lowered.list.commands[14] else {
         panic!("a fill");

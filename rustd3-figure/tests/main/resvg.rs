@@ -44,7 +44,8 @@ fn resvg(svg: &str, scale: f32) -> Image {
 #[test]
 fn resvg_renders_our_svg_as_vello_cpu_renders_the_list() {
     let list = sink::with_sweep();
-    let lowered = lower::lower(&list, svg::CAPS).expect("the sink lowers");
+    let lowered =
+        lower::lower(&list, svg::CAPS, rustd3_figure::raster::SWEEP).expect("the sink lowers");
     let svg = svg::write(&lowered.list, &svg::Options::default()).expect("SVG needs no sweep");
     let d = diff(&resvg(&svg, 2.0), &whole(&list, 2.0));
     assert!(
@@ -86,7 +87,8 @@ fn agreement(name: &str, fig: &rustd3_figure::Figure<'_>, size: Size, scale: f64
     let target = rustd3_figure::Target::File { scale };
     let held = rustd3_figure::Held::default();
     let list = fig.draw_with(&mut crate::figure::cache(), size, target, &held);
-    let lowered = lower::lower(&list, svg::CAPS).expect("the figure lowers");
+    let lowered =
+        lower::lower(&list, svg::CAPS, rustd3_figure::raster::SWEEP).expect("the figure lowers");
     let same = svg::write(&lowered.list, &svg::Options::default()).expect("SVG needs no sweep");
     let files = diff(&resvg(&svg, scale as f32), &png).tile_score();
     let same = diff(&resvg(&same, scale as f32), &png).tile_score();

@@ -105,7 +105,7 @@ pub fn repetition<'a>(
         let begin = Instant::now();
         let bytes = match stage {
             Stage::Svg => {
-                let lowered = lower::lower(&list, svg::CAPS)?;
+                let lowered = lower::lower(&list, svg::CAPS, rustd3_figure::raster::SWEEP)?;
                 svg::write(&lowered.list, &svg::Options::default())?.len()
             }
             Stage::Pdf => pdf::write(&list, &pdf::Options::default())?.len(),

@@ -35,7 +35,7 @@ pub fn render(list: &List, scale: f64) -> Result<Image, Error> {
     list::check(list)?;
     let area = Rect::from_origin_size(Point::ORIGIN, list.size);
     let (width, height) = raster::device(area, scale)?;
-    let lowered = lower::lower(list, CAPS)?.list;
+    let lowered = lower::lower(list, CAPS, raster::SWEEP)?.list;
     let mut pixmap = ts::Pixmap::new(u32::from(width), u32::from(height))
         .expect("invariant: a pixmap of 1..=65,408 px a side");
     Replay {

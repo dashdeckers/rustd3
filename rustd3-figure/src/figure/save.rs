@@ -10,15 +10,13 @@ use crate::cache::Cache;
 use crate::figure::Figure;
 #[cfg(all(feature = "png", feature = "fonts"))]
 use crate::figure::Held;
-use crate::list;
 #[cfg(all(feature = "png", feature = "fonts"))]
 use crate::list::{Bounds, Outlines};
 #[cfg(feature = "pdf")]
 use crate::pdf;
-#[cfg(feature = "raster")]
-use crate::raster;
 #[cfg(all(feature = "png", feature = "fonts"))]
 use crate::target::Target;
+use crate::{list, raster};
 #[cfg(feature = "fonts")]
 use crate::{lower, svg};
 
@@ -65,7 +63,7 @@ impl Figure<'_> {
         path: impl AsRef<Path>,
         size: kurbo::Size,
     ) -> Result<Vec<lower::Warning>, Error> {
-        let lowered = lower::lower(&self.draw(size), svg::CAPS)?;
+        let lowered = lower::lower(&self.draw(size), svg::CAPS, raster::SWEEP)?;
         let svg = svg::write(&lowered.list, &svg::Options::default())?;
         write(path.as_ref(), svg.as_bytes())?;
         Ok(lowered.warnings)

@@ -20,6 +20,7 @@ use kurbo::Rect;
 use crate::list;
 #[cfg(feature = "raster")]
 use crate::list::{Bounds, List, Outlines};
+use crate::lower::Raster;
 
 /// The longest side of a render, in device px. vello_cpu's sizes are
 /// `u16`, and rounding a rect out to whole tiles overflows past 65,535
@@ -284,6 +285,15 @@ pub fn render(list: &List, scale: f64) -> Result<Image, Error> {
     let area = Rect::from_origin_size(kurbo::Point::ORIGIN, list.size);
     Renderer::new(Settings::default()).render(list, &bounds, area, scale)
 }
+
+/// How [`lower`](crate::lower::lower) draws a sweep for a backend without
+/// them: by vello_cpu.
+#[cfg(feature = "raster")]
+pub const SWEEP: Option<Raster> = Some(|list| render(list, 1.0).ok().map(|image| image.rgba));
+/// How [`lower`](crate::lower::lower) draws a sweep for a backend without
+/// them: not at all without the `raster` feature.
+#[cfg(not(feature = "raster"))]
+pub const SWEEP: Option<Raster> = None;
 
 /// The device size of `area` at `scale`, each side rounded:
 /// [`Error::Empty`] below one px (or not a number), [`Error::TooLarge`]

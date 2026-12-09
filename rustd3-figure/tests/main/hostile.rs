@@ -259,7 +259,7 @@ fn random_figures_check_draw_and_write_without_panicking() {
         let size = size(rng);
         let _ = fig.check(size);
         let list = fig.draw_with(&mut cache(), size, Target::Vector, &Held::default());
-        if let Ok(lowered) = lower::lower(&list, svg::CAPS) {
+        if let Ok(lowered) = lower::lower(&list, svg::CAPS, rustd3_figure::raster::SWEEP) {
             let _ = svg::write(&lowered.list, &svg::Options::default());
         }
         #[cfg(feature = "raster")]
