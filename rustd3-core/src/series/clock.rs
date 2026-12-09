@@ -4,10 +4,13 @@ mod timestamp;
 
 use std::fmt;
 
-use crate::js;
+/// 2⁵³: every integer up to it is an `f64`.
+const SAFE: f64 = 9_007_199_254_740_992.0;
 
 /// An x type a recording can hold: `f64`, or jiff's `Timestamp`.
-pub trait Coordinate: Copy + PartialOrd + fmt::Debug + 'static + crate::sealed::Coordinate {
+pub trait Coordinate:
+    Copy + PartialOrd + fmt::Debug + 'static + crate::series::sealed::Coordinate
+{
     /// A regular clock's step: `f64` for `f64`, `SignedDuration` for `Timestamp`.
     type Period: Copy + PartialEq + fmt::Debug;
 
@@ -53,7 +56,7 @@ impl Coordinate for f64 {
     /// `u64::MAX` past 2⁵³.
     fn index(start: f64, period: f64, value: f64) -> u64 {
         let estimate = ((value - start) / period).ceil().max(0.0);
-        js::to_int(estimate).map_or(u64::MAX, i64::unsigned_abs)
+        to_int(estimate).map_or(u64::MAX, i64::unsigned_abs)
     }
 
     fn is_valid(self) -> bool {
@@ -65,7 +68,16 @@ impl Coordinate for f64 {
     }
 }
 
-impl crate::sealed::Coordinate for f64 {}
+impl crate::series::sealed::Coordinate for f64 {}
+
+/// JavaScript's `Math.round(x)` as an integer: `Some` iff it is finite and
+/// |round(x)| ≤ 2⁵³.
+fn to_int(x: f64) -> Option<i64> {
+    let floor = x.floor();
+    let r = if x - floor >= 0.5 { floor + 1.0 } else { floor };
+    // An integer of at most 2⁵³ converts exactly; NaN and ±∞ fail the test.
+    (r.abs() <= SAFE).then_some(r as i64)
+}
 
 #[cfg(test)]
 mod tests {

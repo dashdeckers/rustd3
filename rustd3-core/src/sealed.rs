@@ -3,12 +3,6 @@
 //! traits that require them. The core implements each for exactly the
 //! types that implement its public counterpart.
 
-/// Closes [`series::Data`](crate::series::Data).
-pub trait Data<'a, X, Y> {}
-
-/// Closes [`series::Coordinate`](crate::series::Coordinate).
-pub trait Coordinate {}
-
 /// Closes [`scale::Ticks`](crate::scale::Ticks).
 pub trait Ticks {}
 

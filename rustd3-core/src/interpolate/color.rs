@@ -67,7 +67,8 @@ pub fn rgb_basis(colors: &[Rgb]) -> impl Fn(f64) -> Rgb + Clone + Send + Sync + 
 
 /// [`rgb_basis`] over `stops` at `t`, without allocating: the spline per
 /// channel, opaque.
-pub(crate) fn basis_at(stops: &[Rgb], t: f64) -> Rgb {
+#[must_use]
+pub fn basis_at(stops: &[Rgb], t: f64) -> Rgb {
     Rgb::new(
         basis::at(stops, t, |c| c.r),
         basis::at(stops, t, |c| c.g),

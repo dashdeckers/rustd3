@@ -4,7 +4,6 @@
 use jiff::{SignedDuration, Timestamp};
 
 use crate::series::Coordinate;
-use crate::time;
 
 /// Each sample is computed from the clock's start, without accumulation.
 /// A regular clock's x that would leave jiff's range saturates at
@@ -29,7 +28,7 @@ impl Coordinate for Timestamp {
     /// first and last instants.
     fn at(start: Timestamp, period: SignedDuration, index: u64) -> Timestamp {
         let offset = i128::from(index).saturating_mul(period.as_nanos());
-        time::saturating(start.as_nanosecond().saturating_add(offset))
+        saturating(start.as_nanosecond().saturating_add(offset))
     }
 
     /// `⌈(value − start) / period⌉` in `i128`, clamped to `0..=u64::MAX`:
@@ -55,4 +54,14 @@ impl Coordinate for Timestamp {
     }
 }
 
-impl crate::sealed::Coordinate for Timestamp {}
+impl crate::series::sealed::Coordinate for Timestamp {}
+
+/// The instant `ns` nanoseconds from the epoch, clamped to jiff's first
+/// and last instants.
+fn saturating(ns: i128) -> Timestamp {
+    let ns = ns.clamp(
+        Timestamp::MIN.as_nanosecond(),
+        Timestamp::MAX.as_nanosecond(),
+    );
+    Timestamp::from_nanosecond(ns).expect("invariant: clamped to jiff's range")
+}

@@ -24,6 +24,7 @@ mod cyclical;
 mod diverging;
 #[rustfmt::skip]
 mod inferno;
+mod js;
 #[rustfmt::skip]
 mod magma;
 #[rustfmt::skip]

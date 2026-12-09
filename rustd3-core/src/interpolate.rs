@@ -24,8 +24,8 @@ mod piecewise;
 mod quantize;
 
 pub use basis::basis;
-pub(crate) use color::basis_at;
 pub use color::{
+    basis_at,
     cubehelix,
     cubehelix_long,
     hcl,

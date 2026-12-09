@@ -29,6 +29,7 @@ pub mod m4;
 mod points;
 mod recording;
 mod runs;
+mod sealed;
 mod slices;
 mod view;
 

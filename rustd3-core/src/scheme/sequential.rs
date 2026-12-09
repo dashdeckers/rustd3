@@ -4,8 +4,7 @@
 
 use crate::color::{Cubehelix, Rgb};
 use crate::interpolate::{self, basis_at};
-use crate::js;
-use crate::scheme::stops;
+use crate::scheme::{js, stops};
 
 /// Defines `pub fn $name(t: f64) -> Rgb`, d3's `$alias`: a basis spline
 /// over the ColorBrewer row `$stops`.
